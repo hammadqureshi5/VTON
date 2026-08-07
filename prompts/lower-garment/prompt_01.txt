@@ -1,0 +1,7 @@
+Replace the person's lower-body garment with the garment from the
+reference image. Match the reference exactly: same garment category,
+color, pattern, fabric texture, waistband, fly and closure, pockets,
+leg cut, and total length. Fit it naturally to the hips and legs with
+realistic folds and shadows following the pose. The upper-body
+clothing, face, hair, hands, shoes, and background stay exactly as
+they are.Match the reference lower-body garment's exact coverage and length. Generate realistic legs only where newly exposed by the reference garment. If the reference garment is longer than the original clothing, extend the garment naturally to cover the legs exactly as shown in the reference, with realistic folds, seams, and fabric details.

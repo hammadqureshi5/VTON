@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Generate · Flux Try-On{% endblock %}
+
+{% block content %}
+<form id="gen-form" class="row g-4" novalidate>
+
+  <!-- ── Left column: inputs ─────────────────────────────────────────── -->
+  <div class="col-lg-7">
+
+    <!-- Category + prompt -->
+    <div class="card shadow-sm">
+      <div class="card-header fw-semibold">1 · Pick a category &amp; prompt</div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-12">
+            <label class="form-label">Category</label>
+            <select id="category" class="form-select" required>
+              <option value="" selected disabled>Loading…</option>
+            </select>
+            <div class="invalid-feedback">Please choose a category.</div>
+          </div>
+        </div>
+
+        <details class="mt-3">
+          <summary class="text-secondary small">Preview the prompt text that will be sent</summary>
+          <pre id="prompt-preview" class="bg-body-tertiary p-3 mt-2 small mb-0"
+            style="max-height: 240px; overflow:auto; white-space: pre-wrap;"></pre>
+        </details>
+      </div>
+    </div>
+
+    <!-- Two images -->
+    <div class="card shadow-sm mt-3">
+      <div class="card-header fw-semibold">2 · Two images (required)</div>
+      <div class="card-body">
+        <p class="text-secondary small mb-3">
+          A person photo and a garment reference. Each slot accepts either an
+          upload or an HTTP(S) URL.
+        </p>
+
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label">Image A</label>
+            <input type="file" id="image-a" class="form-control" accept="image/*">
+            <div class="input-group mt-2">
+              <span class="input-group-text">or URL</span>
+              <input type="url" id="image-a-url" class="form-control" placeholder="https://…/person.jpg">
+            </div>
+            <div class="image-slot mt-2" data-slot="a"></div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Image B</label>
+            <input type="file" id="image-b" class="form-control" accept="image/*">
+            <div class="input-group mt-2">
+              <span class="input-group-text">or URL</span>
+              <input type="url" id="image-b-url" class="form-control" placeholder="https://…/garment.jpg">
+            </div>
+            <div class="form-check form-switch mt-2">
+              <input class="form-check-input" type="checkbox" id="crop-head" role="switch">
+              <label class="form-check-label small text-secondary" for="crop-head">
+                Crop below detected face
+              </label>
+            </div>
+            <div class="image-slot mt-2" data-slot="b"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+
+  </div>
+
+  <!-- ── Right column: submit + results ──────────────────────────────── -->
+  <div class="col-lg-5">
+    <div class="card shadow-sm">
+      <div class="card-body d-grid gap-3">
+        <button id="submit" type="submit" class="btn btn-primary btn-lg">
+          Generate
+        </button>
+        <div id="status" class="text-secondary small"></div>
+      </div>
+    </div>
+
+    <div class="card shadow-sm mt-3">
+      <div class="card-header fw-semibold d-flex justify-content-between">
+        <span>Results</span>
+        <button id="clear-results" type="button" class="btn btn-sm btn-outline-secondary">Clear</button>
+      </div>
+      <div class="card-body">
+        <div id="results" class="row g-3"></div>
+        <p id="no-results" class="text-secondary text-center small my-3 mb-0">
+          No generations yet.
+        </p>
+      </div>
+    </div>
+  </div>
+</form>
+{% endblock %}

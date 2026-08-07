@@ -1,0 +1,11 @@
+Replace the person's upper-body garment with the garment
+from the reference image. Keep the reference garment's exact
+category, color, pattern, fabric texture, sleeve length,
+collar, buttons, stripes, and print, fitted naturally to the
+body with realistic folds at the shoulders and elbows.
+Everything else in the photo stays exactly as it is.
+
+
+Do not create a tunic, kurta, coat, hoodie, dress, or oversized version unless the reference explicitly shows one.
+
+Reveal only the body parts that are naturally exposed by the reference garment. If shorter sleeves expose additional skin, synthesize realistic arms with correct anatomy, proportions, skin texture, lighting, and shadows that seamlessly integrate with the existing body.
