@@ -10,6 +10,8 @@
     selectedCategory: null,
     fileA: null,             // File | null
     fileB: null,
+    classifyA: null,         // {label, score, structure, confident} | null
+    classifyB: null,
     resultsCount: 0,
   };
 
@@ -32,6 +34,30 @@
     el.addEventListener("hidden.bs.toast", () => el.remove());
   }
 
+  // ── Auto-classify toggle ─────────────────────────────────────────────
+  function isAutoClassify() {
+    return $("auto-classify").checked;
+  }
+
+  function updateAutoClassifyUI() {
+    const auto = isAutoClassify();
+    const catSelect = $("category");
+    const hint = $("category-hint");
+    const info = $("auto-detect-info");
+
+    if (auto) {
+      catSelect.classList.add("auto-dimmed");
+      hint.textContent = "(auto-detected)";
+      info.style.display = "";
+    } else {
+      catSelect.classList.remove("auto-dimmed");
+      hint.textContent = "";
+      info.style.display = "none";
+    }
+  }
+
+  $("auto-classify").addEventListener("change", updateAutoClassifyUI);
+
   // ── Category & prompt loading ────────────────────────────────────────
   async function loadCategories() {
     try {
@@ -43,6 +69,7 @@
       state.categories = [];
     }
     renderCategorySelect();
+    updateAutoClassifyUI();
   }
 
   function renderCategorySelect() {
@@ -77,6 +104,77 @@
     }
   });
 
+  // ── SigLIP classification ────────────────────────────────────────────
+  function showClassifySpinner(slot) {
+    const el = $(`classify-${slot}-result`);
+    el.innerHTML = `
+      <span class="classify-badge confident">
+        <span class="spinner-border" role="status"></span>
+        Classifying…
+      </span>`;
+  }
+
+  function showClassifyResult(slot, result, elapsed) {
+    const el = $(`classify-${slot}-result`);
+    if (!result) {
+      el.innerHTML = "";
+      return;
+    }
+    const cls = result.confident !== false ? "confident" : "uncertain";
+    const icon = result.confident !== false ? "✓" : "⚠";
+    const pct = (result.score * 100).toFixed(1);
+    const label = slot === "a" ? "Wearing" : "Garment";
+    const timing = elapsed ? ` · ${elapsed}s` : "";
+    el.innerHTML = `
+      <span class="classify-badge ${cls}">
+        <span class="classify-icon">${icon}</span>
+        ${label}: <strong>${result.label}</strong>
+        <small>(${pct}% · ${result.structure}${timing})</small>
+      </span>`;
+  }
+
+  async function classifyImage(file, slot) {
+    if (!isAutoClassify()) return;
+    if (!file) return;
+
+    showClassifySpinner(slot);
+    try {
+      const fd = new FormData();
+      fd.append("image", file);
+      const r = await fetch("/api/classify", { method: "POST", body: fd });
+      const data = await r.json();
+      if (!r.ok) {
+        showClassifyResult(slot, null);
+        toast(`Classification failed: ${data.error}`, "warning");
+        return;
+      }
+      const top = data.top;
+      if (slot === "a") {
+        state.classifyA = top;
+      } else {
+        state.classifyB = top;
+      }
+      showClassifyResult(slot, top, data.elapsed);
+
+      // Update prompt preview if both are classified
+      updateDynamicPromptPreview();
+    } catch (err) {
+      showClassifyResult(slot, null);
+      console.warn("Classification error:", err);
+    }
+  }
+
+  function updateDynamicPromptPreview() {
+    if (!isAutoClassify()) return;
+    if (state.classifyA && state.classifyB) {
+      $("prompt-preview").textContent =
+        `[Dynamic prompt will be built on the server]\n\n` +
+        `Person (Image A): ${state.classifyA.label} (${state.classifyA.structure})\n` +
+        `Garment (Image B): ${state.classifyB.label} (${state.classifyB.structure})\n\n` +
+        `The server will generate a transition-specific prompt when you click Generate.`;
+    }
+  }
+
   // ── Image previews (file or URL) ─────────────────────────────────────
   function bindImageSlot(slot) {
     const fileInput = $(`image-${slot}`);
@@ -100,6 +198,9 @@
       const reader = new FileReader();
       reader.onload = () => showImage(reader.result);
       reader.readAsDataURL(f);
+
+      // Auto-classify on upload
+      classifyImage(f, slot);
     });
 
     urlInput.addEventListener("change", () => {
@@ -108,6 +209,10 @@
       if (slot === "a") state.fileA = null; else state.fileB = null;
       fileInput.value = "";
       showImage(u);  // browser will load directly; backend will re-fetch & base64
+      // URL-based images are classified server-side during generate
+      showClassifyResult(slot, null);
+      if (slot === "a") state.classifyA = null;
+      else state.classifyB = null;
     });
   }
 
@@ -123,16 +228,20 @@
 
     try {
       const fd = new FormData();
-      fd.append("category", state.selectedCategory);
+
+      // Auto-classify mode
+      if (isAutoClassify()) {
+        fd.append("auto_classify", "1");
+      } else {
+        fd.append("category", state.selectedCategory);
+      }
+
       if (state.fileA) fd.append("image_a", state.fileA);
       else if ($("image-a-url").value.trim())
         fd.append("image_a_url", $("image-a-url").value.trim());
       if (state.fileB) fd.append("image_b", state.fileB);
       else if ($("image-b-url").value.trim())
         fd.append("image_b_url", $("image-b-url").value.trim());
-
-      // Face crop toggle
-      if ($("crop-head").checked) fd.append("crop_head", "1");
 
       const r = await fetch("/api/generate", { method: "POST", body: fd });
       const data = await r.json();
@@ -164,7 +273,10 @@
     ["category", "image-a", "image-b",
       "image-a-url", "image-b-url"].forEach(id => $(id).classList.remove("is-invalid"));
 
-    if (!state.selectedCategory) fail("category", "Pick a category.");
+    // Category is only required if auto-classify is off
+    if (!isAutoClassify() && !state.selectedCategory) {
+      fail("category", "Pick a category or enable auto-detect.");
+    }
 
     const aOk = state.fileA || $("image-a-url").value.trim();
     const bOk = state.fileB || $("image-b-url").value.trim();
@@ -179,22 +291,26 @@
     const host = $("results");
     $("no-results").style.display = "none";
 
-    // Decode the response into a list of base64 images. The exact field name
-    // depends on the server; this is the most common shape and is easy to
-    // adjust here if the real one is different.
     const imgs = extractImages(data);
 
-    if (data.cropped_image_b) {
-      const col = document.createElement("div");
-      col.className = "col-12 mb-3";
-      col.innerHTML = `
-        <div class="card border-info">
-          <div class="card-header bg-info text-white py-1 small fw-bold">Preprocessing: Cropped Below Face</div>
-          <div class="card-body p-2 text-center">
-            <img alt="Cropped Below Face" src="data:image/png;base64,${data.cropped_image_b}" class="img-fluid" style="max-height: 400px; object-fit: contain;">
-          </div>
-        </div>`;
-      host.prepend(col);
+    // Show the prompt that was actually used
+    if (data.prompt_used) {
+      $("prompt-preview").textContent = data.prompt_used;
+      // Open the details element so user can see it
+      const details = $("prompt-preview").closest("details");
+      if (details) details.open = true;
+    }
+
+    // Update classification badges from generate response
+    if (data.classification) {
+      if (data.classification.person) {
+        state.classifyA = data.classification.person;
+        showClassifyResult("a", data.classification.person);
+      }
+      if (data.classification.garment) {
+        state.classifyB = data.classification.garment;
+        showClassifyResult("b", data.classification.garment);
+      }
     }
 
     if (!imgs.length) {
@@ -211,9 +327,12 @@
 
         let timingHtml = '';
         if (data.timings) {
+          const tTotal = data.timings.overall_total ? data.timings.overall_total : data.timings.total;
+          const tClassify = data.timings.classify ? `<span class="badge bg-light text-dark border">Classify: ${data.timings.classify}s</span>` : '';
           timingHtml = `
             <div class="mt-2 px-1 d-flex flex-wrap gap-1 align-items-center">
-              <span class="badge bg-secondary">Total: ${data.timings.total}s</span>
+              <span class="badge bg-secondary">Total: ${tTotal}s</span>
+              ${tClassify}
               <span class="badge bg-light text-dark border">Inference: ${data.timings.poll}s</span>
               <span class="badge bg-light text-dark border">Upload: ${data.timings.submit}s</span>
               <span class="badge bg-light text-dark border">Download: ${data.timings.download}s</span>
@@ -221,10 +340,25 @@
           `;
         }
 
+        let classifyHtml = '';
+        if (data.classification) {
+          const p = data.classification.person;
+          const g = data.classification.garment;
+          if (p && g) {
+            classifyHtml = `
+              <div class="mt-1 px-1">
+                <small class="text-secondary">
+                  ${p.label} → ${g.label}
+                </small>
+              </div>`;
+          }
+        }
+
         col.innerHTML = `
           <div class="card">
             <div class="card-body p-2">
               <img alt="result ${++state.resultsCount}" src="data:image/png;base64,${b64}">
+              ${classifyHtml}
               ${timingHtml}
               <div class="d-flex justify-content-between align-items-center mt-2 px-1">
                 <small class="text-secondary">#${state.resultsCount}</small>

@@ -38,3 +38,42 @@
   vertical-align: -2px;
   margin-right: 0.4rem;
 }
+
+/* ── Classification result badges ─────────────────────────────────────── */
+.classify-result {
+  min-height: 1.5rem;
+}
+.classify-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 2rem;
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.classify-badge.confident {
+  background: #d1fae5;
+  color: #065f46;
+  border: 1px solid #6ee7b7;
+}
+.classify-badge.uncertain {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+.classify-badge .spinner-border {
+  width: 0.85rem;
+  height: 0.85rem;
+  border-width: 0.12rem;
+}
+.classify-badge .classify-icon {
+  font-size: 0.9rem;
+}
+
+/* Dimmed category dropdown when auto-detect is on */
+#category.auto-dimmed {
+  opacity: 0.5;
+  pointer-events: none;
+}

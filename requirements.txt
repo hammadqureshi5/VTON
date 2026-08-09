@@ -1,4 +1,7 @@
 flask>=3.0
 requests>=2.31
-opencv-python-headless
-ultralytics
+torch
+transformers>=4.40
+numpy
+Pillow
+sentencepiece
