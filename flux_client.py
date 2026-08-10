@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import base64
 import time
+from math import isfinite
 from typing import Any
 
 import requests
@@ -114,7 +115,7 @@ def generate(prompt: str, images_b64: list[str], **overrides: Any) -> dict:
 
     # ── 2. Poll ──────────────────────────────────────────────────────────
     poll_start = time.perf_counter()
-    download_urls = _poll_for_completion(job_id)
+    download_urls, reported_inference = _poll_for_completion(job_id)
     poll_time = time.perf_counter() - poll_start
 
     # ── 3. Download each output image and base64-encode it ───────────────
@@ -128,20 +129,31 @@ def generate(prompt: str, images_b64: list[str], **overrides: Any) -> dict:
     download_time = time.perf_counter() - download_start
     total_time = time.perf_counter() - total_start
 
+    flux_inference = (
+        reported_inference
+        if reported_inference is not None
+        else poll_time
+    )
     return {
         "images": images_out,
         "job_id": job_id,
         "timings": {
             "submit": round(submit_time, 2),
             "poll": round(poll_time, 2),
+            "flux_inference": round(flux_inference, 2),
+            "flux_inference_source": (
+                "upstream"
+                if reported_inference is not None
+                else "client_poll"
+            ),
             "download": round(download_time, 2),
             "total": round(total_time, 2),
         }
     }
 
 
-def _poll_for_completion(job_id: str) -> list[str]:
-    """Poll `/status/<job_id>` until completed/failed. Return list of download URLs."""
+def _poll_for_completion(job_id: str) -> tuple[list[str], float | None]:
+    """Return output URLs and any model-reported inference duration."""
     status_url = f"{FLUX_BASE}/status/{job_id}"
     deadline = time.monotonic() + MAX_POLL_S
     last_payload: dict[str, Any] = {}
@@ -176,11 +188,53 @@ def _poll_for_completion(job_id: str) -> list[str]:
                 raise FluxError(502, f"completed without download_url: {last_payload}")
             # Upstream has returned either one URL or a list of URLs.
             if isinstance(url, list):
-                return url
-            return [url]
+                return url, _extract_inference_seconds(last_payload)
+            return [url], _extract_inference_seconds(last_payload)
 
         # Anything else (queued / processing / unknown) -> wait and retry.
         time.sleep(POLL_INTERVAL_S)
+
+
+def _extract_inference_seconds(payload: dict[str, Any]) -> float | None:
+    """Read common upstream timing fields, returning seconds when available."""
+
+    second_keys = (
+        "inference_time",
+        "inference_seconds",
+        "generation_time",
+        "generation_seconds",
+        "processing_time",
+    )
+    millisecond_keys = (
+        "inference_ms",
+        "generation_ms",
+        "processing_ms",
+    )
+    containers = [payload]
+    nested = payload.get("timings")
+    if isinstance(nested, dict):
+        containers.append(nested)
+
+    for container in containers:
+        for key in second_keys:
+            if key in container:
+                value = _nonnegative_float(container[key])
+                if value is not None:
+                    return value
+        for key in millisecond_keys:
+            if key in container:
+                value = _nonnegative_float(container[key])
+                if value is not None:
+                    return value / 1000
+    return None
+
+
+def _nonnegative_float(value: Any) -> float | None:
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if isfinite(parsed) and parsed >= 0 else None
 
 
 def download_url_as_b64(url: str) -> str:

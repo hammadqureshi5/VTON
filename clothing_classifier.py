@@ -1,11 +1,9 @@
-"""Zero-shot clothing classifier using SigLIP.
+"""Role-aware zero-shot clothing classification using SigLIP.
 
-Classifies a person's outfit into one of 11 categories using prompt
-ensembling (3 paraphrases per class, averaged).  The model is loaded
-once and cached globally so subsequent calls are fast (~40 ms on GPU,
-~1-2 s on CPU).
-
-Extracted from siglip_clothing_classifier_v2.ipynb.
+Image 1 is classified as a person wearing an outfit.  Image 2 is classified
+with product/reference wording that also supports flat-lays and mannequins.
+Keeping those vocabularies separate avoids forcing a garment-only reference
+through labels that all say "a person wearing ...".
 """
 from __future__ import annotations
 
@@ -16,8 +14,10 @@ from typing import Any
 
 import numpy as np
 import torch
-from PIL import Image
+from PIL import Image, ImageOps
 from transformers import pipeline
+
+from clothing_taxonomy import GARMENTS, SOURCE_OUTFITS
 
 log = logging.getLogger(__name__)
 
@@ -29,6 +29,10 @@ FALLBACK_MODEL_ID = "google/siglip-base-patch16-224"  # fallback
 HYPOTHESIS_TEMPLATE = "This is a photo of {}."
 
 _classifier = None
+
+
+class ClassificationError(RuntimeError):
+    """Raised when SigLIP cannot load or complete inference."""
 
 
 def get_classifier():
@@ -63,84 +67,23 @@ def get_classifier():
     return _classifier
 
 
-# ---------------------------------------------------------------------------
-# Candidate labels — 3 paraphrases per class for prompt ensembling.
-# ---------------------------------------------------------------------------
+# The old module-level names remain available for callers that inspect them,
+# but now describe the richer reference-garment taxonomy.
 CLASS_PROMPTS: dict[str, list[str]] = {
-    "kurta": [
-        "a person wearing a long kurta tunic that falls below the hips",
-        "a person in a traditional South Asian kurta with side slits",
-        "a long loose straight-cut tunic shirt worn untucked over trousers",
-    ],
-    "shalwar kameez": [
-        "a person wearing a shalwar kameez with loose baggy trousers",
-        "a person in a long kameez tunic with wide gathered shalwar",
-        "a traditional Pakistani shalwar kameez outfit in one matching fabric",
-    ],
-    "suit": [
-        "a person in a matching suit jacket and trousers of the same fabric",
-        "a person wearing a formal two-piece business suit with a tie",
-        "a person in a tailored suit with a buttoned blazer and dress shoes",
-    ],
-    "shirt and trousers": [
-        "a person in a collared dress shirt and formal trousers, no jacket",
-        "a person wearing a tucked-in button-up shirt with dress pants and a belt",
-        "office wear: a plain formal shirt with creased trousers",
-    ],
-    "shirt and pants": [
-        "a person wearing a casual button-up shirt and pants",
-        "a person in an untucked casual shirt with pants",
-        "a checked or printed casual shirt worn with chinos",
-    ],
-    "t-shirt and pants": [
-        "a person wearing a plain t-shirt and pants",
-        "a person in a short-sleeve t-shirt with casual pants",
-        "casual streetwear: a t-shirt and pants",
-    ],
-    "blazer and trousers": [
-        "a person wearing a blazer over a shirt with contrasting trousers",
-        "a person in a sport coat and mismatched pants",
-        "a smart-casual jacket over a shirt, not a matching suit",
-    ],
-    "dress or gown": [
-        "a person wearing a long one-piece dress with no waist seam",
-        "a person in a floor-length evening gown",
-        "a single continuous garment falling from shoulders to ankles",
-    ],
-    "sweater or hoodie": [
-        "a person wearing a knitted sweater or pullover",
-        "a person in a hooded sweatshirt",
-        "a jumper worn over the torso with casual pants",
-    ],
-    "jacket or coat": [
-        "a person wearing a heavy winter coat or puffer jacket",
-        "a person in a long outdoor overcoat",
-        "a zipped jacket worn as the outermost layer",
-    ],
-    "gym clothes": [
-        "a person wearing athletic gym clothes",
-        "a person in a sports jersey and shorts",
-        "an activewear tracksuit for exercise",
-    ],
+    key: list(spec.prompts) for key, spec in GARMENTS.items()
 }
-
-# One-piece = single continuous garment; two-piece = separate top + bottom.
 GARMENT_STRUCTURE: dict[str, str] = {
-    "kurta":              "one-piece",
-    "shalwar kameez":     "two-piece",
-    "suit":               "two-piece",
-    "shirt and trousers": "two-piece",
-    "shirt and pants":    "two-piece",
-    "t-shirt and pants":  "two-piece",
-    "blazer and trousers":"two-piece",
-    "dress or gown":      "one-piece",
-    "sweater or hoodie":  "two-piece",
-    "jacket or coat":     "two-piece",
-    "gym clothes":        "two-piece",
+    key: spec.structure for key, spec in GARMENTS.items()
 }
 
-# Flat list of all prompt strings for the pipeline call.
-_FLAT_PROMPTS = [p for prompts in CLASS_PROMPTS.values() for p in prompts]
+_PROMPTS_BY_ROLE: dict[str, dict[str, tuple[str, ...]]] = {
+    "source": {key: spec.prompts for key, spec in SOURCE_OUTFITS.items()},
+    "reference": {key: spec.prompts for key, spec in GARMENTS.items()},
+}
+_FLAT_PROMPTS_BY_ROLE: dict[str, list[str]] = {
+    role: [prompt for prompts in classes.values() for prompt in prompts]
+    for role, classes in _PROMPTS_BY_ROLE.items()
+}
 
 
 # ---------------------------------------------------------------------------
@@ -148,60 +91,102 @@ _FLAT_PROMPTS = [p for prompts in CLASS_PROMPTS.values() for p in prompts]
 # ---------------------------------------------------------------------------
 def classify_clothing(
     image_bytes: bytes,
-    margin_threshold: float = 0.05,
+    role: str = "reference",
+    margin_threshold: float | None = None,
 ) -> list[dict[str, Any]]:
-    """Classify clothing in an image.
+    """Classify a source outfit or target clothing reference.
 
     Parameters
     ----------
     image_bytes : raw image bytes (PNG, JPEG, etc.)
-    margin_threshold : minimum score gap between #1 and #2 to be "confident"
+    role : ``"source"`` for Image 1 or ``"reference"`` for Image 2
+    margin_threshold : optional absolute top-two score gap for confidence
 
     Returns
     -------
     List of dicts sorted best-first, each with:
-        label, score, peak, best_prompt, structure, confident (on #1 only)
+        label, score, peak, best_prompt, category, subcategory, structure.
+        The first item additionally includes confident, margin, and runner_up.
     """
+    if role not in _PROMPTS_BY_ROLE:
+        raise ValueError("role must be 'source' or 'reference'")
+
     t0 = time.perf_counter()
     try:
-        image = Image.open(BytesIO(image_bytes)).convert("RGB")
+        with Image.open(BytesIO(image_bytes)) as opened:
+            image = ImageOps.exif_transpose(opened).convert("RGB")
+            image.load()
     except Exception as exc:
         log.warning("Could not decode image: %s", exc)
         return []
+
+    class_prompts = _PROMPTS_BY_ROLE[role]
+    flat_prompts = _FLAT_PROMPTS_BY_ROLE[role]
 
     try:
         clf = get_classifier()
         raw = clf(
             image,
-            candidate_labels=_FLAT_PROMPTS,
+            candidate_labels=flat_prompts,
             hypothesis_template=HYPOTHESIS_TEMPLATE,
         )
     except Exception as exc:
         log.error("SigLIP inference failed: %s", exc)
-        return []
+        raise ClassificationError("clothing analysis is temporarily unavailable") from exc
 
     by_prompt = {r["label"]: r["score"] for r in raw}
 
-    results: list[dict[str, Any]] = []
-    for cls, prompts in CLASS_PROMPTS.items():
+    aggregated: list[tuple[str, tuple[str, ...], list[float], float]] = []
+    for cls, prompts in class_prompts.items():
         scores = [by_prompt.get(p, 0.0) for p in prompts]
+        aggregated.append((cls, prompts, scores, float(np.mean(scores))))
+
+    results: list[dict[str, Any]] = []
+    for cls, prompts, scores, class_mean in aggregated:
+        if role == "source":
+            spec = SOURCE_OUTFITS[cls]
+            category = "source-outfit"
+            subcategory = cls.replace("-", " ").title()
+        else:
+            spec = GARMENTS[cls]
+            category = spec.category
+            subcategory = spec.subcategory
+
         results.append({
             "label": cls,
-            "score": round(float(np.mean(scores)), 4),
+            # SigLIP uses independent sigmoid similarities. Keep the absolute
+            # score; normalizing across classes can make uniformly poor matches
+            # look confident and changes the score when taxonomy size changes.
+            "score": round(class_mean, 4),
             "peak": round(float(np.max(scores)), 4),
             "best_prompt": prompts[int(np.argmax(scores))],
-            "structure": GARMENT_STRUCTURE[cls],
+            "category": category,
+            "subcategory": subcategory,
+            "structure": spec.structure,
         })
 
     results.sort(key=lambda d: d["score"], reverse=True)
 
     if len(results) > 1:
         gap = results[0]["score"] - results[1]["score"]
-        results[0]["confident"] = bool(gap >= margin_threshold)
+        if margin_threshold is None:
+            margin_threshold = 0.03
+        minimum_score = 0.15
+        results[0]["margin"] = round(gap, 4)
+        results[0]["runner_up"] = results[1]["label"]
+        results[0]["confident"] = bool(
+            results[0]["score"] >= minimum_score
+            and gap >= margin_threshold
+        )
+    elif results:
+        results[0]["margin"] = results[0]["score"]
+        results[0]["runner_up"] = None
+        results[0]["confident"] = True
 
     elapsed = time.perf_counter() - t0
     log.info(
-        "SigLIP classify: top=%s (%.2f%%) in %.3f s",
+        "SigLIP %s classify: top=%s (%.2f%%) in %.3f s",
+        role,
         results[0]["label"] if results else "?",
         results[0]["score"] * 100 if results else 0,
         elapsed,
