@@ -155,7 +155,7 @@
     }
 
     $("no-results").style.display = "none";
-    renderAutomaticRouting(data.classification, data.timings);
+    renderAutomaticRouting(data.classification, data.timings, data.prompt_used);
 
     images.forEach((base64Image, index) => {
       window.setTimeout(() => {
@@ -232,7 +232,7 @@
       </div>`;
   }
 
-  function renderAutomaticRouting(classification, timings = {}) {
+  function renderAutomaticRouting(classification, timings = {}, promptUsed = "") {
     const summary = $("routing-summary");
     const person = classification?.person;
     const garment = classification?.garment;
@@ -293,7 +293,13 @@
             </span>
           </div>
         </div>
-      </div>`;
+      </div>
+      ${promptUsed ? `
+      <div class="mt-3">
+        <strong>Generated Prompt</strong>
+        <pre class="bg-light p-2 rounded small text-secondary border mt-1 mb-0" style="white-space: pre-wrap;">${escapeHtml(promptUsed)}</pre>
+      </div>` : ""}
+      `;
     summary.hidden = false;
   }
 

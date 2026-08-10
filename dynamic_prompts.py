@@ -30,6 +30,16 @@ _REFERENCE_MATCH = (
     "reference detail with a stereotype associated with the detected label."
 )
 
+_DIMENSION_LOCK = (
+    "CRITICAL DIMENSION RULE: The garment dimensions must match Image 2 "
+    "exactly. Do not lengthen, shorten, widen, narrow, or reshape any garment "
+    "piece beyond what is visible in Image 2. If Image 2 shows a waist-length "
+    "shirt, keep it waist-length — do not extend it into a tunic or kurta. "
+    "If Image 2 shows a long kurta, keep it long — do not shorten it into a "
+    "shirt. The hem, sleeves, and overall silhouette must precisely match the "
+    "reference garment's actual visible dimensions."
+)
+
 _PRESERVE = (
     "Keep Image 1's face, facial features, expression, skin tone, hair, body "
     "shape and proportions, hands, pose, camera angle, crop, perspective, "
@@ -59,7 +69,8 @@ _SCOPE_INSTRUCTIONS = {
         "Modify only the upper-body clothing required by Image 2. Remove any "
         "upper garment being replaced cleanly so no old collar, sleeve, hem, "
         "pattern, or long fabric remains. Keep Image 1's lower garment and "
-        "footwear unchanged."
+        "footwear unchanged. Do not extend the upper garment below its visible "
+        "hem in Image 2."
     ),
     "lower-garment": (
         "Replace only the lower-body garment from its natural waistband to its "
@@ -69,12 +80,14 @@ _SCOPE_INSTRUCTIONS = {
         "waist, hands, top hem, and shoes."
     ),
     "full-outfit": (
-        "Replace the complete visible outfit on Image 1 with every clothing "
-        "piece that is clearly part of the coordinated reference in Image 2. "
-        "Remove the old outfit cleanly with no hybrid collars, sleeves, hems, "
-        "waistbands, patterns, or fabric left behind. Preserve Image 1's "
-        "footwear and accessories unless they must be naturally occluded by the "
-        "new clothing; do not import the reference model's accessories."
+        "Replace the COMPLETE visible outfit on Image 1 with EVERY clothing "
+        "piece visible in Image 2. You MUST replace BOTH the upper garment AND "
+        "the lower garment together — do not leave the old shirt, old pants, or "
+        "any part of the old outfit behind. Remove the old outfit cleanly with "
+        "no hybrid collars, sleeves, hems, waistbands, patterns, or fabric left "
+        "behind. Preserve Image 1's footwear and accessories unless they must be "
+        "naturally occluded by the new clothing; do not import the reference "
+        "model's accessories."
     ),
 }
 
@@ -82,7 +95,9 @@ _SCOPE_INSTRUCTIONS = {
 _STRUCTURE_INSTRUCTIONS = {
     "upper": (
         "Treat the reference as one upper garment. Preserve its exact hem and "
-        "sleeve lengths; do not turn it into a tunic, dress, jacket, or full outfit."
+        "sleeve lengths from Image 2; do not turn it into a tunic, kurta, "
+        "dress, jacket, or full outfit. If Image 2 shows a short shirt ending "
+        "at the waist, the result must also end at the waist."
     ),
     "upper-layer": (
         "Treat the reference as an outer upper layer. Preserve the existing base "
@@ -97,8 +112,10 @@ _STRUCTURE_INSTRUCTIONS = {
         "opening; do not shorten it into a jacket or extend it into a dress."
     ),
     "upper-long": (
-        "Treat the reference as a long upper garment. Preserve its exact side "
-        "slits and below-the-hip length while keeping the existing lower garment."
+        "Treat the reference as a long upper garment (kurta/tunic). Preserve "
+        "its exact side slits and below-the-hip length while keeping the "
+        "existing lower garment. Do not shorten it into a regular shirt and do "
+        "not lengthen it beyond what is visible in Image 2."
     ),
     "lower": (
         "Treat the reference as one lower garment with two leg openings. Preserve "
@@ -128,18 +145,25 @@ _STRUCTURE_INSTRUCTIONS = {
     ),
     "two-piece": (
         "Treat the reference as a complete coordinated multi-garment outfit. "
-        "Transfer both the upper and lower pieces and preserve their exact waist "
-        "relationship, overlap, and separate silhouettes."
+        "Transfer BOTH the upper AND lower pieces together. Replace the person's "
+        "existing shirt/top AND pants/bottom simultaneously. Do not keep either "
+        "the old upper or old lower garment — both must be fully replaced with "
+        "the pieces from Image 2. Preserve their exact waist relationship, "
+        "overlap, and separate silhouettes."
     ),
     "two-piece-long-top": (
-        "Transfer both the long upper piece and loose lower piece. Preserve the "
-        "upper garment's side slits and exact length plus the lower garment's "
-        "gathering and volume; do not merge them into a dress."
+        "Transfer both the long upper piece (kameez) and loose lower piece "
+        "(shalwar). Replace BOTH garments completely — do not keep the old shirt "
+        "or old pants. Preserve the upper garment's side slits and exact length "
+        "plus the lower garment's gathering and volume; do not merge them into "
+        "a dress."
     ),
     "layered-two-piece": (
         "Transfer every clearly visible referenced clothing layer, including the "
-        "outer jacket and lower garment. Preserve realistic layer order and do "
-        "not convert contrasting pieces into a matching suit."
+        "outer coat/blazer/jacket AND the lower garment (trousers). Replace BOTH "
+        "the upper and lower pieces completely — do not leave the old pants or "
+        "old shirt behind. Preserve realistic layer order and do not convert "
+        "contrasting pieces into a matching suit."
     ),
 }
 
@@ -245,13 +269,14 @@ def build_prompt(
         f"{target.subcategory}: {target.description}.{confidence_note}\n"
         f"Pay special attention to {target.detail_focus}.\n"
         f"{_REFERENCE_MATCH}\n\n"
-        f"3. EDIT SCOPE\n{scope_instruction}\n{structure_instruction}"
+        f"3. DIMENSION LOCK\n{_DIMENSION_LOCK}\n\n"
+        f"4. EDIT SCOPE\n{scope_instruction}\n{structure_instruction}"
         f"{boundary_instruction}\n\n"
-        f"4. SOURCE CLEANUP\n{source_hint} Remove replaced fabric completely "
+        f"5. SOURCE CLEANUP\n{source_hint} Remove replaced fabric completely "
         "before fitting the new garment; do not blend old and new clothing.\n\n"
-        f"5. PRESERVATION\n{_PRESERVE}\n\n"
-        f"6. PHYSICAL INTEGRATION\n{_INTEGRATION}\n\n"
-        f"7. OUTPUT\n{_OUTPUT}"
+        f"6. PRESERVATION\n{_PRESERVE}\n\n"
+        f"7. PHYSICAL INTEGRATION\n{_INTEGRATION}\n\n"
+        f"8. OUTPUT\n{_OUTPUT}"
     )
 
     log.info(
