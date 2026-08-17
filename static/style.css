@@ -21,6 +21,10 @@
   padding: 0.5rem;
 }
 
+#prompt-preview {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 #results .card img {
   width: 100%;
   height: auto;
@@ -33,130 +37,4 @@
   border-width: 0.15rem;
   vertical-align: -2px;
   margin-right: 0.4rem;
-}
-
-/* ── Classification result badges ─────────────────────────────────────── */
-.classify-result {
-  min-height: 1.5rem;
-}
-.classify-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.25rem 0.65rem;
-  border-radius: 2rem;
-  font-size: 0.78rem;
-  font-weight: 500;
-  line-height: 1.3;
-}
-.classify-badge.confident {
-  background: #d1fae5;
-  color: #065f46;
-  border: 1px solid #6ee7b7;
-}
-.classify-badge.uncertain {
-  background: #fef3c7;
-  color: #92400e;
-  border: 1px solid #fcd34d;
-}
-.classify-badge .spinner-border {
-  width: 0.85rem;
-  height: 0.85rem;
-  border-width: 0.12rem;
-}
-.classify-badge .classify-icon {
-  font-size: 0.9rem;
-}
-
-.routing-summary {
-  display: block;
-  padding: 0.8rem;
-  border: 1px solid var(--bs-border-color);
-  border-radius: 0.5rem;
-  background: var(--bs-tertiary-bg);
-  color: var(--bs-body-color);
-  font-size: 0.85rem;
-}
-.routing-summary[hidden] {
-  display: none;
-}
-.analysis-heading {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-.analysis-route {
-  margin-top: 0.1rem;
-  color: var(--bs-secondary-color);
-  font-size: 0.78rem;
-}
-.analysis-grid {
-  margin-top: 0.65rem;
-  border-top: 1px solid var(--bs-border-color);
-}
-.analysis-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.45rem;
-  padding: 0.65rem 0;
-  border-bottom: 1px solid var(--bs-border-color);
-}
-.analysis-row:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
-}
-.analysis-label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-}
-.analysis-label span {
-  color: var(--bs-secondary-color);
-  font-size: 0.76rem;
-}
-.analysis-metrics {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-.metric-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.2rem 0.48rem;
-  border: 1px solid var(--bs-border-color);
-  border-radius: 2rem;
-  background: var(--bs-body-bg);
-  color: var(--bs-body-color);
-  font-size: 0.72rem;
-  line-height: 1.2;
-}
-.metric-pill.confidence-good {
-  border-color: #86efac;
-  background: #f0fdf4;
-  color: #166534;
-}
-.metric-pill.confidence-low {
-  border-color: #fcd34d;
-  background: #fffbeb;
-  color: #92400e;
-}
-.metric-pill.metric-primary {
-  border-color: #93c5fd;
-  background: #eff6ff;
-  color: #1d4ed8;
-  font-weight: 600;
-}
-.analysis-total {
-  margin-top: 0.1rem;
-}
-.routing-icon {
-  display: inline-grid;
-  flex: 0 0 auto;
-  width: 1.35rem;
-  height: 1.35rem;
-  place-items: center;
-  border-radius: 50%;
-  background: #16a34a;
-  color: white;
-  font-weight: 700;
 }

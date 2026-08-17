@@ -14,6 +14,21 @@ from clothing_taxonomy import (
 log = logging.getLogger(__name__)
 
 
+_CUSTOM_LOWER_PROMPT = (
+    "Replace the person's lower-body garment with the garment from the "
+    "reference image. Match the reference exactly: same garment category, "
+    "color, pattern, fabric texture, waistband, fly and closure, pockets, "
+    "leg cut, and total length. Fit it naturally to the hips and legs with "
+    "realistic folds and shadows following the pose. The upper-body "
+    "clothing, face, hair, hands, shoes, and background stay exactly as "
+    "they are.Match the reference lower-body garment's exact coverage and length. "
+    "Generate realistic legs only where newly exposed by the reference garment. "
+    "If the reference garment is longer than the original clothing, extend the "
+    "garment naturally to cover the legs exactly as shown in the reference, "
+    "with realistic folds, seams, and fabric details."
+)
+
+
 _IMAGE_ROLES = (
     "IMAGE 1 is the source person and is the only authority for identity, "
     "body, pose, framing, lighting, and background. IMAGE 2 is the clothing "
@@ -262,8 +277,18 @@ def build_prompt(
     if boundary_instruction:
         boundary_instruction = f"\n{boundary_instruction}"
 
-    prompt = (
-        "VIRTUAL TRY-ON IMAGE EDIT\n\n"
+    if target.category == "lower-garment":
+        prompt = (
+            "VIRTUAL TRY-ON IMAGE EDIT\n\n"
+            f"1. IMAGE ROLES\n{_IMAGE_ROLES}\n\n"
+            f"2. TARGET\nAutomatically routed as {category_label} > "
+            f"{target.subcategory}: {target.description}.{confidence_note}\n\n"
+            f"3. INSTRUCTIONS\n{_CUSTOM_LOWER_PROMPT}\n\n"
+            f"4. OUTPUT\n{_OUTPUT}"
+        )
+    else:
+        prompt = (
+            "VIRTUAL TRY-ON IMAGE EDIT\n\n"
         f"1. IMAGE ROLES\n{_IMAGE_ROLES}\n\n"
         f"2. TARGET\nAutomatically routed as {category_label} > "
         f"{target.subcategory}: {target.description}.{confidence_note}\n"

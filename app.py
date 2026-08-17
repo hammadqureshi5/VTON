@@ -1,38 +1,28 @@
-"""Automatic Flask UI for the Flux virtual-try-on model.
+"""Flask UI for the Flux virtual-try-on model.
 
 Routes:
     GET  /                  — render the form
-    GET  /api/categories    — expose the internal automatic taxonomy
-    POST /api/classify      — classify one image by source/reference role
+    GET  /api/categories    — list categories + prompts (JSON, for the UI)
     POST /api/generate      — accept a form, call Flux, return JSON
 """
 from __future__ import annotations
 
 import base64
 import logging
+import random
 import traceback
-import time
-from io import BytesIO
-from math import isfinite
 
 from flask import Flask, jsonify, render_template, request
-from PIL import Image, ImageOps, UnidentifiedImageError
-from werkzeug.exceptions import RequestEntityTooLarge
 
 import flux_client
-import clothing_classifier
-import clothing_taxonomy
-import dynamic_prompts
+import garment_mask
+import prompts as prompts_mod
+# import head_crop
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
 log = logging.getLogger("flux-app")
-
-MAX_IMAGE_BYTES = 12 * 1024 * 1024
-MAX_IMAGE_PIXELS = 40_000_000
-MAX_INPUT_SIDE = 2048
 
 
 @app.get("/")
@@ -42,192 +32,90 @@ def index() -> str:
 
 @app.get("/api/categories")
 def api_categories():
-    """Expose automatic categories for diagnostics or future clients."""
-
-    return jsonify({"categories": clothing_taxonomy.public_taxonomy()})
-
-
-@app.post("/api/classify")
-def api_classify():
-    """Classify a single uploaded image using SigLIP.
-
-    Accepts:
-        image: File (multipart upload)
-        role: "source" or "reference" (default: "reference")
-
-    Returns JSON:
-        { "results": [ {label, score, peak, structure, confident}, ... ],
-          "top": { label, score, structure, confident },
-          "elapsed": float }
-    """
-    try:
-        f = request.files.get("image")
-        if not f or not f.filename:
-            return jsonify({"error": "no image uploaded"}), 400
-
-        raw_bytes = f.stream.read(MAX_IMAGE_BYTES + 1)
-        if not raw_bytes:
-            return jsonify({"error": "empty image file"}), 400
-        if len(raw_bytes) > MAX_IMAGE_BYTES:
-            return jsonify({
-                "error": (
-                    f"image exceeds the "
-                    f"{MAX_IMAGE_BYTES // (1024 * 1024)} MB limit"
-                )
-            }), 400
-
-        role = (request.form.get("role") or "reference").strip().lower()
-        if role not in ("source", "reference"):
-            return jsonify({"error": "role must be 'source' or 'reference'"}), 400
-
-        normalized = _normalize_image(raw_bytes, "image")
-        t0 = time.perf_counter()
-        results = clothing_classifier.classify_clothing(normalized, role=role)
-        elapsed = round(time.perf_counter() - t0, 3)
-
-        if not results:
-            return jsonify({"error": "classification failed"}), 500
-
-        return jsonify({
-            "role": role,
-            "results": results,
-            "top": results[0],
-            "elapsed": elapsed,
-        })
-
-    except RequestEntityTooLarge:
-        return jsonify({"error": "request exceeds the 25 MB limit"}), 413
-    except clothing_classifier.ClassificationError as e:
-        log.error("Classify service error: %s", e)
-        return jsonify({"error": str(e)}), 503
-    except ValueError as e:
-        return jsonify({"error": str(e)}), 400
-    except Exception as e:
-        log.error("Classify error: %s\n%s", e, traceback.format_exc())
-        return jsonify({"error": f"{type(e).__name__}: {e}"}), 500
+    return jsonify({"categories": prompts_mod.discover()})
 
 
 @app.post("/api/generate")
 def api_generate():
-    """Automatically classify both uploads, build a prompt, and call Flux.
+    """Accept the form, build the payload, call Flux, return the response.
 
     The browser sends:
-        image_a:     File (source person)
-        image_b:     File (garment or complete outfit reference)
+        category:    str (e.g. "upper-garment")
+        prompt_label: str (e.g. "prompt_01")
+        image_a:     File   OR  image_a_url: str
+        image_b:     File   OR  image_b_url: str
         num_images_per_prompt: int (optional, default 1)
         num_inference_steps:   int (optional, default 30)
         guidance_scale:        float (optional, default 7.5)
         seed:                  int (optional, blank => server picks)
-        width, height:         int (optional, inferred from person aspect ratio)
+        width, height:         int (optional, defaults 1024)
     """
-    t_start = time.perf_counter()
     try:
-        images_raw = _collect_two_images()
-        raw_a, raw_b = images_raw
-        images_b64 = [
-            base64.b64encode(raw).decode("ascii") for raw in images_raw
-        ]
+        category = (request.form.get("category") or "").strip()
+        if not category:
+            return jsonify({"error": "category is required"}), 400
 
-        t_source_classify = time.perf_counter()
-        results_a = clothing_classifier.classify_clothing(raw_a, role="source")
-        source_classify_elapsed = time.perf_counter() - t_source_classify
+        prompt_label = (request.form.get("prompt_label") or "").strip()
+        prompt_text = prompts_mod.get_prompt(category, prompt_label) if prompt_label else None
+        if prompt_text is None:
+            prompt_text = prompts_mod.get_first_prompt(category)
+        if prompt_text is None:
+            return jsonify({"error": f"no prompt found for category: {category}"}), 400
 
-        t_reference_classify = time.perf_counter()
-        results_b = clothing_classifier.classify_clothing(raw_b, role="reference")
-        reference_classify_elapsed = (
-            time.perf_counter() - t_reference_classify
+        log.info("category=%s prompt=%s", category, prompt_label or "(default)")
+
+        # Masking erases the garment the person is currently wearing, so the
+        # model has no silhouette to copy when the new garment is a different
+        # length. Off by default: it is a preprocessing step worth A/B testing.
+        mask_region = None
+        mask_shape = (request.form.get("mask_shape") or "body").strip()
+        if request.form.get("mask_garment") in ("1", "true", "on"):
+            depth = (request.form.get("mask_depth") or "auto").strip()
+            mask_region = garment_mask.region_for(category, prompt_label, depth)
+            if mask_region is None:
+                log.info("masking skipped: not applicable to %s", prompt_label)
+
+        # crop_head = request.form.get("crop_head") in ("1", "true", "on")
+        # images_b64 = _collect_two_images(crop_head_b=crop_head)
+        images_b64 = _collect_two_images(
+            mask_region=mask_region, mask_shape=mask_shape
         )
-        classify_elapsed = source_classify_elapsed + reference_classify_elapsed
+        if images_b64 is None:
+            return jsonify({"error": "two images are required (file or URL for each)"}), 400
 
-        if not results_b:
-            return jsonify({
-                "error": (
-                    "The garment reference could not be analyzed. Upload a clear "
-                    "image showing one garment or one complete outfit."
-                )
-            }), 422
+        # Optional advanced controls
+        def _opt_int(name: str) -> int | None:
+            v = request.form.get(name)
+            return int(v) if v not in (None, "") else None
 
-        source_top = results_a[0] if results_a else {
-            "label": "unknown",
-            "score": 0.0,
-            "category": "source-outfit",
-            "subcategory": "Unknown",
-            "structure": "unknown",
-            "confident": False,
-        }
-        garment_top = results_b[0]
+        def _opt_float(name: str) -> float | None:
+            v = request.form.get(name)
+            return float(v) if v not in (None, "") else None
 
-        classify_results = {
-            "person": _classification_summary(
-                source_top,
-                elapsed=source_classify_elapsed,
-            ),
-            "garment": _classification_summary(
-                garment_top,
-                elapsed=reference_classify_elapsed,
-            ),
-        }
-        prompt_text = dynamic_prompts.build_prompt_from_results(
-            source_top,
-            garment_top,
-        )
+        overrides: dict = {}
+        for k in ("num_images_per_prompt", "num_inference_steps", "width", "height"):
+            if (v := _opt_int(k)) is not None:
+                overrides[k] = v
+        if (g := _opt_float("guidance_scale")) is not None:
+            overrides["guidance_scale"] = g
 
-        log.info(
-            "Automatic routing: source=%s (%.1f%%), target=%s > %s (%.1f%%)",
-            source_top["label"],
-            source_top.get("score", 0) * 100,
-            garment_top.get("category", "unknown"),
-            garment_top["label"],
-            garment_top.get("score", 0) * 100,
-        )
-
-        overrides = _generation_overrides(raw_a)
+        # Always pin a seed. Comparing two prompts is only meaningful when the
+        # sampling noise is held constant, so when the user leaves it blank we
+        # pick one and report it back for reuse.
+        seed = _opt_int("seed")
+        if seed is None:
+            seed = random.randrange(2**31 - 1)
+        overrides["seed"] = seed
 
         result = flux_client.generate(prompt_text, images_b64, **overrides)
-        t_total = time.perf_counter() - t_start
-
-        result["classification"] = classify_results
-        if "timings" not in result:
-            result["timings"] = {}
-        timings = result["timings"]
-        timings["classifier_person"] = round(source_classify_elapsed, 3)
-        timings["classifier_garment"] = round(
-            reference_classify_elapsed,
-            3,
-        )
-        timings["classifier_total"] = round(classify_elapsed, 3)
-        timings["classify"] = timings["classifier_total"]
-
-        raw_flux_inference = timings.get(
-            "flux_inference",
-            timings.get("poll", 0),
-        )
-        try:
-            flux_inference = float(raw_flux_inference)
-        except (TypeError, ValueError):
-            flux_inference = 0.0
-        if not isfinite(flux_inference) or flux_inference < 0:
-            flux_inference = 0.0
-        timings.setdefault("flux_inference", round(flux_inference, 2))
-        timings.setdefault("flux_inference_source", "client_poll")
-        timings["ai_inference_total"] = round(
-            classify_elapsed + flux_inference,
-            3,
-        )
-        timings["overall_inference"] = timings["ai_inference_total"]
-        timings["overall_total"] = round(t_total, 2)
-        result["prompt_used"] = prompt_text
-        result["generation_settings"] = overrides
-
+        result["seed"] = seed
+        result["prompt_label"] = prompt_label or "(default)"
+        if mask_region:
+            result["masked_image_a"] = images_b64[0]
+        # if crop_head and images_b64 and len(images_b64) > 1:
+        #     result["cropped_image_b"] = images_b64[1]
         return jsonify(result)
 
-    except RequestEntityTooLarge:
-        return jsonify({"error": "request exceeds the 25 MB limit"}), 413
-    except clothing_classifier.ClassificationError as e:
-        log.error("Classification service error: %s", e)
-        return jsonify({"error": str(e)}), 503
-    except ValueError as e:
-        return jsonify({"error": str(e)}), 400
     except flux_client.FluxError as e:
         log.warning("Flux error: %s", e)
         return jsonify({"error": str(e), "body": e.body}), 502
@@ -236,166 +124,56 @@ def api_generate():
         return jsonify({"error": f"{type(e).__name__}: {e}"}), 500
 
 
-def _classification_summary(
-    result: dict,
-    *,
-    elapsed: float | None = None,
-) -> dict:
-    """Return only stable routing fields to the browser."""
+def _collect_two_images(
+    *, mask_region: str | None = None, mask_shape: str = "silhouette"
+) -> list[str] | None:
+    """Read exactly two images (file or URL) from the form and base64 them.
 
-    fields = (
-        "label",
-        "category",
-        "subcategory",
-        "structure",
-        "score",
-        "margin",
-        "runner_up",
-        "confident",
-    )
-    summary = {
-        field: result.get(field)
-        for field in fields
-        if field in result
-    }
-    if elapsed is not None:
-        summary["elapsed"] = round(elapsed, 3)
-    return summary
+    If *mask_region* is set, image A has its current garment painted out before
+    encoding, so the model cannot copy the old silhouette.
 
-
-def _collect_two_images() -> list[bytes]:
-    """Read and normalize the required source and reference uploads."""
-
-    out: list[bytes] = []
+    If *crop_head_b* is True, image B is cropped below the first detected face before encoding.
+    """
+    out: list[str] = []
     for slot in ("image_a", "image_b"):
+        raw_bytes: bytes | None = None
         f = request.files.get(slot)
-        if not f or not f.filename:
-            label = "person photo" if slot == "image_a" else "garment reference"
-            raise ValueError(f"{label} is required")
+        if f and f.filename:
+            raw_bytes = f.read()
+        else:
+            url = (request.form.get(f"{slot}_url") or "").strip()
+            if url:
+                try:
+                    raw_bytes = base64.b64decode(
+                        flux_client.download_url_as_b64(url)
+                    )
+                except Exception as e:
+                    log.warning("Failed to download %s: %s", url, e)
+                    return None
 
-        raw_bytes = f.stream.read(MAX_IMAGE_BYTES + 1)
-        if not raw_bytes:
-            raise ValueError(f"{slot} is empty")
-        if len(raw_bytes) > MAX_IMAGE_BYTES:
-            raise ValueError(
-                f"{slot} exceeds the {MAX_IMAGE_BYTES // (1024 * 1024)} MB limit"
-            )
+        if raw_bytes is None:
+            return None  # slot empty
 
-        out.append(_normalize_image(raw_bytes, slot))
-
-    return out
-
-
-def _normalize_image(raw_bytes: bytes, label: str) -> bytes:
-    """Validate, orient, resize, and encode an upload as a real RGB PNG."""
-
-    try:
-        with Image.open(BytesIO(raw_bytes)) as opened:
-            width, height = opened.size
-            if width * height > MAX_IMAGE_PIXELS:
-                raise ValueError(
-                    f"{label} is too large; maximum is {MAX_IMAGE_PIXELS:,} pixels"
+        if slot == "image_a" and mask_region:
+            try:
+                raw_bytes = garment_mask.build_agnostic(
+                    raw_bytes, mask_region, shape=mask_shape
                 )
-            if min(width, height) < 128:
-                raise ValueError(
-                    f"{label} is too small; each side must be at least 128 pixels"
-                )
-            if label == "image_a" and max(width, height) / min(width, height) > 2:
-                raise ValueError(
-                    "person photo aspect ratio is too extreme; use an image "
-                    "between 1:2 and 2:1"
-                )
+            except Exception as e:
+                log.warning("garment masking failed, using original: %s", e)
 
-            image = ImageOps.exif_transpose(opened)
-            image.load()
-            if max(image.size) > MAX_INPUT_SIDE:
-                image.thumbnail(
-                    (MAX_INPUT_SIDE, MAX_INPUT_SIDE),
-                    Image.Resampling.LANCZOS,
-                )
+        # Apply the face-based crop to image B if requested.
+        # if slot == "image_b" and crop_head_b:
+        #     log.info("Applying face-based crop to image B...")
+        #     try:
+        #         raw_bytes = head_crop.crop_head_from_bytes(raw_bytes)
+        #         log.info("Face-based crop applied.")
+        #     except Exception as e:
+        #         log.warning("Face-based crop failed, using original: %s", e)
 
-            if image.mode in ("RGBA", "LA") or "transparency" in image.info:
-                rgba = image.convert("RGBA")
-                background = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
-                image = Image.alpha_composite(background, rgba).convert("RGB")
-            else:
-                image = image.convert("RGB")
+        out.append(base64.b64encode(raw_bytes).decode("ascii"))
 
-            output = BytesIO()
-            image.save(output, format="PNG", compress_level=3)
-            return output.getvalue()
-    except ValueError:
-        raise
-    except (
-        UnidentifiedImageError,
-        OSError,
-        Image.DecompressionBombError,
-    ) as exc:
-        raise ValueError(f"{label} is not a valid supported image") from exc
-
-
-def _recommended_generation_dimensions(person_image: bytes) -> tuple[int, int]:
-    """Choose Flux dimensions that preserve Image 1's aspect ratio."""
-
-    with Image.open(BytesIO(person_image)) as image:
-        width, height = image.size
-
-    if width >= height:
-        output_width = 1024
-        output_height = round((1024 * height / width) / 64) * 64
-    else:
-        output_height = 1024
-        output_width = round((1024 * width / height) / 64) * 64
-
-    return max(512, output_width), max(512, output_height)
-
-
-def _generation_overrides(person_image: bytes) -> dict:
-    """Apply reproducible defaults and validate optional API overrides."""
-
-    width, height = _recommended_generation_dimensions(person_image)
-    values: dict = {
-        "num_images_per_prompt": 1,
-        "num_inference_steps": 30,
-        "guidance_scale": 7.5,
-        "width": width,
-        "height": height,
-    }
-
-    integer_ranges = {
-        "num_images_per_prompt": (1, 4),
-        "num_inference_steps": (10, 80),
-        "width": (512, 1536),
-        "height": (512, 1536),
-        "seed": (0, 2**32 - 1),
-    }
-    for name, (minimum, maximum) in integer_ranges.items():
-        raw = request.form.get(name)
-        if raw in (None, ""):
-            continue
-        try:
-            parsed = int(raw)
-        except ValueError as exc:
-            raise ValueError(f"{name} must be an integer") from exc
-        if not minimum <= parsed <= maximum:
-            raise ValueError(
-                f"{name} must be between {minimum} and {maximum}"
-            )
-        if name in ("width", "height") and parsed % 8:
-            raise ValueError(f"{name} must be divisible by 8")
-        values[name] = parsed
-
-    raw_guidance = request.form.get("guidance_scale")
-    if raw_guidance not in (None, ""):
-        try:
-            guidance = float(raw_guidance)
-        except ValueError as exc:
-            raise ValueError("guidance_scale must be a number") from exc
-        if not isfinite(guidance) or not 1.0 <= guidance <= 20.0:
-            raise ValueError("guidance_scale must be between 1 and 20")
-        values["guidance_scale"] = guidance
-
-    return values
+    return out if len(out) == 2 else None
 
 
 if __name__ == "__main__":

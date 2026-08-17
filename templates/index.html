@@ -1,83 +1,157 @@
 {% extends "base.html" %}
-{% block title %}Automatic Virtual Try-On{% endblock %}
+{% block title %}Generate · Flux Try-On{% endblock %}
 
 {% block content %}
 <form id="gen-form" class="row g-4" novalidate>
+
+  <!-- ── Left column: inputs ─────────────────────────────────────────── -->
   <div class="col-lg-7">
+
+    <!-- Category + prompt -->
     <div class="card shadow-sm">
-      <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
-        <span>1 · Upload two images</span>
-        <span class="badge text-bg-primary">Automatic</span>
-      </div>
+      <div class="card-header fw-semibold">1 · Pick a category &amp; prompt</div>
       <div class="card-body">
-        <div class="alert alert-info py-2 px-3 small mb-3">
-          The app automatically detects the clothing category and subcategory,
-          chooses the edit region, and writes the generation prompt.
+        <div class="row g-3">
+          <div class="col-md-5">
+            <label class="form-label">Category</label>
+            <select id="category" class="form-select" required>
+              <option value="" selected disabled>Loading…</option>
+            </select>
+            <div class="invalid-feedback">Please choose a category.</div>
+          </div>
+          <div class="col-md-7">
+            <label class="form-label">
+              Scenario
+              <span class="text-secondary fw-normal small">(what they wear → what's in the reference)</span>
+            </label>
+            <select id="prompt-label" class="form-select" disabled>
+              <option value="" selected disabled>Pick a category first</option>
+            </select>
+          </div>
         </div>
+
+        <details class="mt-3">
+          <summary class="text-secondary small">Preview the prompt text that will be sent</summary>
+          <pre id="prompt-preview" class="bg-body-tertiary p-3 mt-2 small mb-0"
+            style="max-height: 240px; overflow:auto; white-space: pre-wrap;"></pre>
+        </details>
+      </div>
+    </div>
+
+    <!-- Two images -->
+    <div class="card shadow-sm mt-3">
+      <div class="card-header fw-semibold">2 · Two images (required)</div>
+      <div class="card-body">
+        <p class="text-secondary small mb-3">
+          A person photo and a garment reference. Each slot accepts either an
+          upload or an HTTP(S) URL.
+        </p>
 
         <div class="row g-3">
           <div class="col-md-6">
-            <label class="form-label fw-semibold" for="image-a">
-              Person photo
-            </label>
-            <input type="file" id="image-a" class="form-control"
-                   accept="image/png,image/jpeg,image/webp" required>
-            <div class="form-text">
-              Use a clear, well-lit photo with the body and current clothing visible.
+            <label class="form-label">Image A</label>
+            <input type="file" id="image-a" class="form-control" accept="image/*">
+            <div class="input-group mt-2">
+              <span class="input-group-text">or URL</span>
+              <input type="url" id="image-a-url" class="form-control" placeholder="https://…/person.jpg">
             </div>
-            <div class="invalid-feedback">Upload a person photo.</div>
-            <div class="image-slot mt-2" data-slot="a">
-              <span class="placeholder">No image selected</span>
+            <div class="form-check form-switch mt-2">
+              <input class="form-check-input" type="checkbox" id="mask-garment" role="switch">
+              <label class="form-check-label small text-secondary" for="mask-garment">
+                Erase current garment before sending
+              </label>
+            </div>
+            <select id="mask-depth" class="form-select form-select-sm mt-2">
+              <option value="auto" selected>Erase past the hem (kills the old length)</option>
+              <option value="torso">Erase the shirt area only, down to the hips</option>
+            </select>
+            <select id="mask-shape" class="form-select form-select-sm mt-2">
+              <option value="body" selected>Trim to the body (drops the old garment's flare)</option>
+              <option value="silhouette">Follow the garment outline</option>
+              <option value="block">Erase a solid block (also erases the body shape)</option>
+            </select>
+            <div class="image-slot mt-2" data-slot="a"></div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Image B</label>
+            <input type="file" id="image-b" class="form-control" accept="image/*">
+            <div class="input-group mt-2">
+              <span class="input-group-text">or URL</span>
+              <input type="url" id="image-b-url" class="form-control" placeholder="https://…/garment.jpg">
+            </div>
+            <div class="form-check form-switch mt-2">
+              <input class="form-check-input" type="checkbox" id="crop-head" role="switch">
+              <label class="form-check-label small text-secondary" for="crop-head">
+                Crop below detected face
+              </label>
+            </div>
+            <div class="image-slot mt-2" data-slot="b"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Generation controls -->
+    <div class="card shadow-sm mt-3">
+      <div class="card-header fw-semibold">3 · Generation settings</div>
+      <div class="card-body">
+        <p class="text-secondary small mb-3">
+          Leave a field blank to use the model's own default. The seed is always
+          pinned — reuse it to compare two prompts on identical sampling noise.
+        </p>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label" for="seed">Seed</label>
+            <div class="input-group">
+              <input type="number" id="seed" class="form-control" placeholder="random">
+              <button class="btn btn-outline-secondary" type="button" id="clear-seed">Clear</button>
             </div>
           </div>
-
           <div class="col-md-6">
-            <label class="form-label fw-semibold" for="image-b">
-              Garment or outfit
+            <label class="form-label" for="guidance_scale">
+              Guidance scale
+              <span class="text-secondary fw-normal small">(higher = obeys the prompt more)</span>
             </label>
-            <input type="file" id="image-b" class="form-control"
-                   accept="image/png,image/jpeg,image/webp" required>
-            <div class="form-text">
-              Show one garment or one complete outfit clearly, with minimal obstruction.
-            </div>
-            <div class="invalid-feedback">Upload a clothing reference.</div>
-            <div class="image-slot mt-2" data-slot="b">
-              <span class="placeholder">No image selected</span>
+            <input type="number" step="0.1" min="0" id="guidance_scale" class="form-control" placeholder="default">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="num_inference_steps">Steps</label>
+            <input type="number" min="1" id="num_inference_steps" class="form-control" placeholder="default">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="num_images_per_prompt">Variants</label>
+            <input type="number" min="1" max="4" id="num_images_per_prompt" class="form-control" placeholder="1">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="width">Width × height</label>
+            <div class="input-group">
+              <input type="number" step="8" id="width" class="form-control" placeholder="auto">
+              <input type="number" step="8" id="height" class="form-control" placeholder="auto">
             </div>
           </div>
         </div>
-
-        <p class="text-secondary small mb-0 mt-3">
-          PNG, JPEG, or WebP · maximum 12 MB per image
-        </p>
       </div>
     </div>
+
   </div>
 
+  <!-- ── Right column: submit + results ──────────────────────────────── -->
   <div class="col-lg-5">
     <div class="card shadow-sm">
       <div class="card-body d-grid gap-3">
-        <div>
-          <h1 class="h5 mb-1">Ready for automatic try-on</h1>
-          <p class="text-secondary small mb-0">
-            Upload both images, then generate. No category or prompt selection is needed.
-          </p>
-        </div>
-        <button id="submit" type="submit" class="btn btn-primary btn-lg" disabled>
-          Generate try-on
+        <button id="submit" type="submit" class="btn btn-primary btn-lg">
+          Generate
         </button>
-        <div id="status" class="text-secondary small" aria-live="polite"></div>
+        <div id="status" class="text-secondary small"></div>
       </div>
     </div>
 
     <div class="card shadow-sm mt-3">
-      <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+      <div class="card-header fw-semibold d-flex justify-content-between">
         <span>Results</span>
-        <button id="clear-results" type="button"
-                class="btn btn-sm btn-outline-secondary">Clear</button>
+        <button id="clear-results" type="button" class="btn btn-sm btn-outline-secondary">Clear</button>
       </div>
       <div class="card-body">
-        <div id="routing-summary" class="routing-summary mb-3" hidden></div>
         <div id="results" class="row g-3"></div>
         <p id="no-results" class="text-secondary text-center small my-3 mb-0">
           No generations yet.

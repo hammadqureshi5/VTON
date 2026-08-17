@@ -1,17 +1,20 @@
-// Automatic Flux Try-On client. No category or prompt selection is required.
+// Flux Try-On — client logic.
+// One file, no build step. Uses vanilla DOM + fetch + Bootstrap (already loaded).
+
 (() => {
   const $ = (id) => document.getElementById(id);
-  const MAX_FILE_BYTES = 12 * 1024 * 1024;
 
+  // ── State ────────────────────────────────────────────────────────────
   const state = {
-    fileA: null,
+    categories: [],          // [{name, prompts: [{label, text}]}]
+    selectedCategory: null,
+    selectedPrompt: null,    // prompt label, e.g. "kurta_shalwar__to__shirt_pant"
+    fileA: null,             // File | null
     fileB: null,
-    previewA: null,
-    previewB: null,
     resultsCount: 0,
-    generating: false,
   };
 
+  // ── Toasts ───────────────────────────────────────────────────────────
   function toast(message, variant = "danger") {
     const host = $("toast-host");
     const el = document.createElement("div");
@@ -21,316 +24,337 @@
       <div class="d-flex">
         <div class="toast-body"></div>
         <button type="button" class="btn-close btn-close-white me-2 m-auto"
-                data-bs-dismiss="toast" aria-label="Close"></button>
+                data-bs-dismiss="toast"></button>
       </div>`;
     el.querySelector(".toast-body").textContent = message;
     host.appendChild(el);
-    const instance = new bootstrap.Toast(el, { delay: 6000 });
-    instance.show();
+    const t = new bootstrap.Toast(el, { delay: 6000 });
+    t.show();
     el.addEventListener("hidden.bs.toast", () => el.remove());
   }
 
-  function escapeHtml(value) {
-    const div = document.createElement("div");
-    div.textContent = String(value ?? "");
-    return div.innerHTML;
+  // ── Category & prompt loading ────────────────────────────────────────
+  async function loadCategories() {
+    try {
+      const r = await fetch("/api/categories");
+      const data = await r.json();
+      state.categories = data.categories || [];
+    } catch (e) {
+      toast(`Failed to load categories: ${e}`, "danger");
+      state.categories = [];
+    }
+    renderCategorySelect();
   }
 
-  function updateSubmitState() {
-    $("submit").disabled = state.generating || !state.fileA || !state.fileB;
+  // "kurta_shalwar__to__shirt_pant" -> "kurta shalwar → shirt pant"
+  function prettyPrompt(label) {
+    if (label === "_generic") return "Generic — any combination";
+    const parts = label.split("__to__");
+    if (parts.length !== 2) return label.replace(/_/g, " ");
+    return `${parts[0].replace(/_/g, " ")} → ${parts[1].replace(/_/g, " ")}`;
   }
 
+  function prettyCategory(name) {
+    const s = name.replace(/[-_]/g, " ");
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  function renderCategorySelect() {
+    const sel = $("category");
+    sel.innerHTML = "";
+    if (!state.categories.length) {
+      sel.innerHTML = `<option value="" selected disabled>
+        No categories found — create a folder under prompts/ and add .txt files
+      </option>`;
+      sel.disabled = true;
+      $("prompt-preview").textContent = "";
+      return;
+    }
+    sel.disabled = false;
+    const ph = document.createElement("option");
+    ph.value = ""; ph.textContent = "— choose —"; ph.disabled = true; ph.selected = true;
+    sel.appendChild(ph);
+    for (const c of state.categories) {
+      const o = document.createElement("option");
+      o.value = c.name; o.textContent = prettyCategory(c.name);
+      sel.appendChild(o);
+    }
+  }
+
+  function renderPromptSelect() {
+    const sel = $("prompt-label");
+    sel.innerHTML = "";
+    const cat = state.categories.find(c => c.name === state.selectedCategory);
+    if (!cat || !cat.prompts.length) {
+      sel.innerHTML = `<option value="" selected disabled>Pick a category first</option>`;
+      sel.disabled = true;
+      state.selectedPrompt = null;
+      $("prompt-preview").textContent = "";
+      return;
+    }
+    sel.disabled = false;
+    for (const p of cat.prompts) {
+      const o = document.createElement("option");
+      o.value = p.label; o.textContent = prettyPrompt(p.label);
+      sel.appendChild(o);
+    }
+    // First entry (the generic fallback) is the default selection.
+    sel.value = cat.prompts[0].label;
+    state.selectedPrompt = cat.prompts[0].label;
+    $("prompt-preview").textContent = cat.prompts[0].text;
+  }
+
+  // How deep to erase is only a question for upper-body swaps; full-body and
+  // lower-body scenarios have one sensible region each.
+  function syncMaskDepth() {
+    const sel = $("mask-depth");
+    const applies = state.selectedCategory === "upper-body";
+    sel.disabled = !applies;
+    sel.title = applies ? "" : "Only applies to upper-body scenarios";
+  }
+
+  $("category").addEventListener("change", (e) => {
+    state.selectedCategory = e.target.value;
+    renderPromptSelect();
+    syncMaskDepth();
+  });
+
+  $("prompt-label").addEventListener("change", (e) => {
+    state.selectedPrompt = e.target.value;
+    const cat = state.categories.find(c => c.name === state.selectedCategory);
+    const p = cat && cat.prompts.find(p => p.label === state.selectedPrompt);
+    $("prompt-preview").textContent = p ? p.text : "";
+  });
+
+  // ── Image previews (file or URL) ─────────────────────────────────────
   function bindImageSlot(slot) {
-    const upperSlot = slot.toUpperCase();
     const fileInput = $(`image-${slot}`);
+    const urlInput = $(`image-${slot}-url`);
     const slotEl = document.querySelector(`.image-slot[data-slot="${slot}"]`);
-    const stateKey = `file${upperSlot}`;
-    const previewKey = `preview${upperSlot}`;
+
+    const showPlaceholder = () => {
+      slotEl.innerHTML = `<span class="placeholder">No image</span>`;
+    };
+    const showImage = (src) => {
+      slotEl.innerHTML = `<img alt="slot ${slot}" src="${src}">`;
+    };
+
+    showPlaceholder();
 
     fileInput.addEventListener("change", () => {
-      const file = fileInput.files[0] || null;
+      const f = fileInput.files[0];
+      if (!f) return;
+      if (slot === "a") state.fileA = f; else state.fileB = f;
+      urlInput.value = "";  // file takes precedence
+      const reader = new FileReader();
+      reader.onload = () => showImage(reader.result);
+      reader.readAsDataURL(f);
+    });
 
-      if (state[previewKey]) {
-        URL.revokeObjectURL(state[previewKey]);
-        state[previewKey] = null;
-      }
-
-      if (!file) {
-        state[stateKey] = null;
-        slotEl.innerHTML = `<span class="placeholder">No image selected</span>`;
-        updateSubmitState();
-        return;
-      }
-
-      if (file.type && !file.type.startsWith("image/")) {
-        fileInput.value = "";
-        state[stateKey] = null;
-        toast("Please select a valid image file.", "warning");
-        updateSubmitState();
-        return;
-      }
-      if (file.size > MAX_FILE_BYTES) {
-        fileInput.value = "";
-        state[stateKey] = null;
-        toast("Each image must be 12 MB or smaller.", "warning");
-        updateSubmitState();
-        return;
-      }
-
-      state[stateKey] = file;
-      const objectUrl = URL.createObjectURL(file);
-      state[previewKey] = objectUrl;
-      slotEl.innerHTML = "";
-      const image = document.createElement("img");
-      image.alt = slot === "a" ? "Person preview" : "Garment reference preview";
-      image.src = objectUrl;
-      slotEl.appendChild(image);
-      fileInput.classList.remove("is-invalid");
-      updateSubmitState();
+    urlInput.addEventListener("change", () => {
+      const u = urlInput.value.trim();
+      if (!u) { showPlaceholder(); return; }
+      if (slot === "a") state.fileA = null; else state.fileB = null;
+      fileInput.value = "";
+      showImage(u);  // browser will load directly; backend will re-fetch & base64
     });
   }
 
-  function validate() {
-    let valid = true;
-    if (!state.fileA) {
-      $("image-a").classList.add("is-invalid");
-      valid = false;
-    }
-    if (!state.fileB) {
-      $("image-b").classList.add("is-invalid");
-      valid = false;
-    }
-    if (!valid) {
-      toast("Upload both the person photo and clothing reference.", "warning");
-    }
-    return valid;
-  }
+  // ── Submit ───────────────────────────────────────────────────────────
+  $("gen-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!validate()) return;
 
-  $("gen-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (!validate() || state.generating) return;
-
-    state.generating = true;
-    $("image-a").disabled = true;
-    $("image-b").disabled = true;
-    updateSubmitState();
-    $("status").innerHTML = `
-      <span class="spinner-border" role="status"></span>
-      Analyzing the clothing and generating the try-on…`;
-
-    const formData = new FormData();
-    formData.append("image_a", state.fileA);
-    formData.append("image_b", state.fileB);
+    const submitBtn = $("submit");
+    const status = $("status");
+    submitBtn.disabled = true;
+    status.innerHTML = `<span class="spinner-border" role="status"></span> Generating…`;
 
     try {
-      const response = await fetch("/api/generate", {
-        method: "POST",
-        body: formData,
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(data.error || `Server returned ${response.status}`);
+      const fd = new FormData();
+      fd.append("category", state.selectedCategory);
+      if (state.selectedPrompt) fd.append("prompt_label", state.selectedPrompt);
+      if (state.fileA) fd.append("image_a", state.fileA);
+      else if ($("image-a-url").value.trim())
+        fd.append("image_a_url", $("image-a-url").value.trim());
+      if (state.fileB) fd.append("image_b", state.fileB);
+      else if ($("image-b-url").value.trim())
+        fd.append("image_b_url", $("image-b-url").value.trim());
+
+      // Face crop toggle
+      if ($("crop-head").checked) fd.append("crop_head", "1");
+      if ($("mask-garment").checked) {
+        fd.append("mask_garment", "1");
+        fd.append("mask_depth", $("mask-depth").value);
+        // Missing when the page was served from cache before this control existed.
+        if ($("mask-shape")) fd.append("mask_shape", $("mask-shape").value);
+      }
+
+      for (const id of ["seed", "guidance_scale", "num_inference_steps",
+                        "num_images_per_prompt", "width", "height"]) {
+        const v = $(id).value.trim();
+        if (v !== "") fd.append(id, v);
+      }
+
+      const r = await fetch("/api/generate", { method: "POST", body: fd });
+      const data = await r.json();
+      if (!r.ok) {
+        toast(data.error || `Server returned ${r.status}`, "danger");
+        status.textContent = "";
+        return;
       }
       renderResults(data);
-      $("status").textContent = "Try-on complete.";
-    } catch (error) {
-      toast(error.message || `Generation failed: ${error}`, "danger");
-      $("status").textContent = "";
+      status.textContent = "Done.";
+    } catch (err) {
+      toast(`Network error: ${err}`, "danger");
+      status.textContent = "";
     } finally {
-      state.generating = false;
-      $("image-a").disabled = false;
-      $("image-b").disabled = false;
-      updateSubmitState();
-      window.setTimeout(() => {
-        if (!state.generating) $("status").textContent = "";
-      }, 3000);
+      submitBtn.disabled = false;
+      setTimeout(() => { status.textContent = ""; }, 2000);
     }
   });
 
+  function validate() {
+    let ok = true;
+    const fail = (id, msg) => {
+      const el = $(id);
+      el.classList.add("is-invalid");
+      if (msg) toast(msg, "warning");
+      ok = false;
+    };
+    // Clear previous
+    ["category", "image-a", "image-b",
+      "image-a-url", "image-b-url"].forEach(id => $(id).classList.remove("is-invalid"));
+
+    if (!state.selectedCategory) fail("category", "Pick a category.");
+
+    const aOk = state.fileA || $("image-a-url").value.trim();
+    const bOk = state.fileB || $("image-b-url").value.trim();
+    if (!aOk) fail("image-a", "Image A is required (file or URL).");
+    if (!bOk) fail("image-b", "Image B is required (file or URL).");
+
+    return ok;
+  }
+
+  // ── Results ──────────────────────────────────────────────────────────
   function renderResults(data) {
-    const images = extractImages(data);
-    if (!images.length) {
-      toast("Generation completed, but no result image was returned.", "warning");
+    const host = $("results");
+    $("no-results").style.display = "none";
+
+    // Decode the response into a list of base64 images. The exact field name
+    // depends on the server; this is the most common shape and is easy to
+    // adjust here if the real one is different.
+    const imgs = extractImages(data);
+
+    if (data.masked_image_a) {
+      const col = document.createElement("div");
+      col.className = "col-12 mb-3";
+      col.innerHTML = `
+        <div class="card border-warning">
+          <div class="card-header bg-warning py-1 small fw-bold">Preprocessing: garment erased before sending</div>
+          <div class="card-body p-2 text-center">
+            <img alt="Masked person image" src="data:image/png;base64,${data.masked_image_a}"
+                 class="img-fluid" style="max-height: 400px; object-fit: contain;">
+          </div>
+        </div>`;
+      host.prepend(col);
+    }
+
+    if (data.cropped_image_b) {
+      const col = document.createElement("div");
+      col.className = "col-12 mb-3";
+      col.innerHTML = `
+        <div class="card border-info">
+          <div class="card-header bg-info text-white py-1 small fw-bold">Preprocessing: Cropped Below Face</div>
+          <div class="card-body p-2 text-center">
+            <img alt="Cropped Below Face" src="data:image/png;base64,${data.cropped_image_b}" class="img-fluid" style="max-height: 400px; object-fit: contain;">
+          </div>
+        </div>`;
+      host.prepend(col);
+    }
+
+    if (!imgs.length) {
+      toast("Generation succeeded but no images were found in the response.", "warning");
+      console.warn("Flux response:", data);
       return;
     }
 
-    $("no-results").style.display = "none";
-    renderAutomaticRouting(data.classification, data.timings, data.prompt_used);
-
-    images.forEach((base64Image, index) => {
-      window.setTimeout(() => {
-        state.resultsCount += 1;
-        const resultNumber = state.resultsCount;
-        const column = document.createElement("div");
-        column.className = "col-12";
-
-        const timing = data.timings || {};
-        const aiTotal = timing.ai_inference_total ?? timing.overall_inference;
-        const timingHtml = aiTotal !== undefined
-          ? `<div class="mt-2 px-1 d-flex flex-wrap gap-1">
-               <span class="badge bg-secondary">
-                 Overall AI inference: ${escapeHtml(aiTotal)}s
-               </span>
-               <span class="badge bg-light text-dark border">
-                 Image transfer excluded
-               </span>
-             </div>`
-          : "";
-
-        column.innerHTML = `
+    imgs.forEach((b64, i) => {
+      // Stagger reveals for a streamed feel.
+      setTimeout(() => {
+        const col = document.createElement("div");
+        col.className = "col-12";
+        col.innerHTML = `
           <div class="card">
             <div class="card-body p-2">
-              <img alt="Virtual try-on result ${resultNumber}"
-                   src="data:image/png;base64,${base64Image}">
-              ${timingHtml}
+              <img alt="result ${++state.resultsCount}" src="data:image/png;base64,${b64}">
               <div class="d-flex justify-content-between align-items-center mt-2 px-1">
-                <small class="text-secondary">Result #${resultNumber}</small>
-                <a class="btn btn-sm btn-outline-primary"
-                   download="try-on-${resultNumber}.png"
-                   href="data:image/png;base64,${base64Image}">Download</a>
+                <small class="text-secondary">
+                  #${state.resultsCount}
+                  ${data.prompt_label ? `· ${prettyPrompt(data.prompt_label)}` : ""}
+                  ${data.seed !== undefined ? `· seed <code>${data.seed}</code>` : ""}
+                </small>
+                <span class="d-flex gap-2">
+                  ${data.seed !== undefined
+                    ? `<button type="button" class="btn btn-sm btn-outline-secondary reuse-seed"
+                               data-seed="${data.seed}">Reuse seed</button>`
+                    : ""}
+                  <a class="btn btn-sm btn-outline-primary"
+                     download="flux-${state.resultsCount}.png"
+                     href="data:image/png;base64,${b64}">Download</a>
+                </span>
               </div>
             </div>
           </div>`;
-        $("results").prepend(column);
-      }, index * 200);
+        host.prepend(col);
+      }, i * 250);
     });
   }
 
-  function formatScore(value) {
-    const score = Number(value);
-    return Number.isFinite(score) ? `${(score * 100).toFixed(1)}%` : "—";
-  }
-
-  function formatSeconds(value) {
-    const seconds = Number(value);
-    return Number.isFinite(seconds) ? `${seconds.toFixed(3)}s` : "—";
-  }
-
-  function classifierRow(title, result, elapsed) {
-    if (!result) return "";
-    const confidenceClass = result.confident ? "confidence-good" : "confidence-low";
-    const confidenceLabel = result.confident ? "Confident" : "Low confidence";
-    const detected = result.subcategory || result.label || "Unknown";
-
-    return `
-      <div class="analysis-row">
-        <div class="analysis-label">
-          <strong>${escapeHtml(title)}</strong>
-          <span>${escapeHtml(detected)}</span>
-        </div>
-        <div class="analysis-metrics">
-          <span class="metric-pill ${confidenceClass}">
-            ${escapeHtml(confidenceLabel)}
-          </span>
-          <span class="metric-pill">
-            Confidence score: ${escapeHtml(formatScore(result.score))}
-          </span>
-          <span class="metric-pill">
-            Inference: ${escapeHtml(formatSeconds(elapsed))}
-          </span>
-        </div>
-      </div>`;
-  }
-
-  function renderAutomaticRouting(classification, timings = {}, promptUsed = "") {
-    const summary = $("routing-summary");
-    const person = classification?.person;
-    const garment = classification?.garment;
-    if (!person && !garment) {
-      summary.hidden = true;
-      return;
-    }
-
-    const categoryNames = {
-      "upper-garment": "Upper garment",
-      "lower-garment": "Lower garment",
-      "full-outfit": "Full outfit",
-    };
-    const category = garment
-      ? (categoryNames[garment.category] || garment.category || "Unknown")
-      : "Unknown";
-    const sourceElapsed = person?.elapsed ?? timings.classifier_person;
-    const garmentElapsed = garment?.elapsed ?? timings.classifier_garment;
-    const fluxElapsed = timings.flux_inference ?? timings.poll;
-    const aiTotal = timings.ai_inference_total ?? timings.overall_inference;
-    const fluxTimingNote = timings.flux_inference_source === "upstream"
-      ? "model-reported inference"
-      : "queue + inference estimate";
-
-    summary.innerHTML = `
-      <div class="analysis-heading">
-        <span class="routing-icon" aria-hidden="true">✓</span>
-        <div>
-          <strong>Automatic analysis</strong>
-          <div class="analysis-route">
-            Target route: ${escapeHtml(category)}
-            ${garment ? ` › ${escapeHtml(garment.subcategory || garment.label)}` : ""}
-          </div>
-        </div>
-      </div>
-      <div class="analysis-grid">
-        ${classifierRow("Image 1 classifier · person", person, sourceElapsed)}
-        ${classifierRow("Image 2 classifier · garment", garment, garmentElapsed)}
-        <div class="analysis-row">
-          <div class="analysis-label">
-            <strong>Flux model inference</strong>
-            <span>${escapeHtml(fluxTimingNote)}</span>
-          </div>
-          <div class="analysis-metrics">
-            <span class="metric-pill metric-primary">
-              ${escapeHtml(formatSeconds(fluxElapsed))}
-            </span>
-          </div>
-        </div>
-        <div class="analysis-row analysis-total">
-          <div class="analysis-label">
-            <strong>Overall AI inference</strong>
-            <span>classifier + Flux; image upload/download excluded</span>
-          </div>
-          <div class="analysis-metrics">
-            <span class="metric-pill metric-primary">
-              ${escapeHtml(formatSeconds(aiTotal))}
-            </span>
-          </div>
-        </div>
-      </div>
-      ${promptUsed ? `
-      <div class="mt-3">
-        <strong>Generated Prompt</strong>
-        <pre class="bg-light p-2 rounded small text-secondary border mt-1 mb-0" style="white-space: pre-wrap;">${escapeHtml(promptUsed)}</pre>
-      </div>` : ""}
-      `;
-    summary.hidden = false;
-  }
-
   function extractImages(data) {
+    // Try a few common shapes; the first one that yields a list wins.
     if (!data) return [];
     if (Array.isArray(data.images)) {
-      return data.images.map(stripDataUri).filter(Boolean);
+      return data.images
+        .map(stripDataUri)
+        .filter(Boolean);
     }
     if (Array.isArray(data.results)) {
-      return data.results.map(stripDataUri).filter(Boolean);
+      return data.results
+        .map(stripDataUri)
+        .filter(Boolean);
     }
-    if (typeof data.image === "string") {
-      return [stripDataUri(data.image)].filter(Boolean);
+    if (Array.isArray(data)) {
+      return data.map(stripDataUri).filter(Boolean);
     }
+    if (typeof data.image === "string") return [stripDataUri(data.image)].filter(Boolean);
     return [];
   }
 
-  function stripDataUri(value) {
-    if (typeof value !== "string") return null;
-    const marker = value.indexOf("base64,");
-    return marker >= 0 ? value.slice(marker + 7) : value;
+  function stripDataUri(s) {
+    if (typeof s !== "string") return null;
+    const i = s.indexOf("base64,");
+    return i >= 0 ? s.slice(i + 7) : s;
   }
+
+  $("clear-seed").addEventListener("click", () => { $("seed").value = ""; });
+
+  $("results").addEventListener("click", (e) => {
+    const btn = e.target.closest(".reuse-seed");
+    if (!btn) return;
+    $("seed").value = btn.dataset.seed;
+    toast(`Seed ${btn.dataset.seed} pinned — change one thing and regenerate.`, "success");
+  });
 
   $("clear-results").addEventListener("click", () => {
     $("results").innerHTML = "";
     $("no-results").style.display = "block";
-    $("routing-summary").hidden = true;
     state.resultsCount = 0;
   });
 
+  // ── Init ─────────────────────────────────────────────────────────────
   bindImageSlot("a");
   bindImageSlot("b");
-  updateSubmitState();
+  syncMaskDepth();
+  loadCategories();
 })();

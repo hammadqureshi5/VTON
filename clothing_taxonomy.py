@@ -48,8 +48,8 @@ SOURCE_OUTFITS: dict[str, SourceOutfitSpec] = {
         description="a short upper garment worn with a separate lower garment",
         structure="two-piece",
         prompts=(
-            "a person wearing a shirt or t-shirt with separate pants or trousers",
-            "a person in a short top and a clearly separate lower garment",
+            "a person wearing a shirt and pants",
+            "a person in a t-shirt and trousers",
         ),
     ),
     "kameez-shalwar": SourceOutfitSpec(
@@ -57,8 +57,8 @@ SOURCE_OUTFITS: dict[str, SourceOutfitSpec] = {
         description="a long kameez worn with loose shalwar trousers",
         structure="two-piece-long-top",
         prompts=(
-            "a person wearing a Pakistani shalwar kameez with a long tunic and loose trousers",
-            "a South Asian two-piece outfit with a long embroidered top and baggy gathered lower garment",
+            "a person wearing a Pakistani shalwar kameez",
+            "a person in a long tunic top and loose baggy trousers",
         ),
     ),
     "kurta-and-bottom": SourceOutfitSpec(
@@ -66,8 +66,8 @@ SOURCE_OUTFITS: dict[str, SourceOutfitSpec] = {
         description="a long kurta or tunic over trousers or pajama",
         structure="long-top",
         prompts=(
-            "a person wearing a long kurta or tunic over trousers",
-            "a person in a below-the-hip top with side slits and separate pants",
+            "a person wearing a long kurta tunic over pants",
+            "a person in a long top with side slits and trousers",
         ),
     ),
     "dress-or-outfit": SourceOutfitSpec(
@@ -75,15 +75,15 @@ SOURCE_OUTFITS: dict[str, SourceOutfitSpec] = {
         description="a dress, gown, suit, coat outfit, or other non-standard outfit",
         structure="one-piece",
         prompts=(
-            "a person wearing a one-piece dress, gown, or jumpsuit",
-            "a person wearing a formal suit, coat outfit, or layered outerwear ensemble",
+            "a person wearing a dress or gown",
+            "a person wearing a formal suit or coat outfit",
         ),
     ),
 }
 
 
 # ---------------------------------------------------------------------------
-# Reference garments — what is shown in Image 2 (6 generic classes)
+# Reference garments — what is shown in Image 2 (7 generic classes)
 # ---------------------------------------------------------------------------
 GARMENTS: dict[str, GarmentSpec] = {
     # ── Upper garment (short — ends at or near the waist) ────────────────
@@ -94,8 +94,8 @@ GARMENTS: dict[str, GarmentSpec] = {
         structure="upper",
         description="the shirt, t-shirt, blouse, polo, or sweater shown in Image 2",
         prompts=(
-            "a single standalone short upper garment such as a shirt, t-shirt, polo, blouse, or sweater",
-            "a catalog reference of a top that ends at or near the waist, not a long tunic or kurta",
+            "a short shirt, t-shirt, polo, blouse, or sweater",
+            "a waist-length upper garment",
         ),
         detail_focus="neckline, collar, buttons, sleeves, cuffs, hem length, fit, and any graphic or logo placement",
     ),
@@ -108,10 +108,24 @@ GARMENTS: dict[str, GarmentSpec] = {
         structure="upper-long",
         description="the kurta or long tunic shown in Image 2",
         prompts=(
-            "a single standalone long kurta or tunic that extends well below the hips with side slits",
-            "a South Asian kurta with embroidery, a long hem reaching the knees, and visible side slits",
+            "a long kurta or tunic",
+            "a long South Asian top with side slits",
         ),
         detail_focus="neckline and placket, embroidery, cuffs, side slits, sleeve length, exact below-the-hip hem length, and drape",
+    ),
+
+    # ── Lower garment (pants or shorts) ──────────────────────────────────
+    "pants-or-shorts": GarmentSpec(
+        key="pants-or-shorts",
+        category="lower-garment",
+        subcategory="Pants or shorts",
+        structure="lower",
+        description="the trousers, jeans, pants, or shorts shown in Image 2",
+        prompts=(
+            "a pair of pants, trousers, jeans, or joggers",
+            "a pair of shorts or a lower garment",
+        ),
+        detail_focus="waistband, rise, closure, pockets, leg cut, fabric texture, and exact hem length",
     ),
 
     # ── Full outfit: shalwar kameez ──────────────────────────────────────
@@ -122,8 +136,8 @@ GARMENTS: dict[str, GarmentSpec] = {
         structure="two-piece-long-top",
         description="the complete kameez shalwar shown in Image 2",
         prompts=(
-            "a complete Pakistani shalwar kameez outfit with a long embroidered kameez top and loose gathered shalwar trousers",
-            "a coordinated South Asian two-piece outfit showing the kameez neckline, embroidery, side slits, and gathered shalwar",
+            "a complete Pakistani shalwar kameez outfit",
+            "a coordinated long kameez tunic and loose shalwar trousers",
         ),
         detail_focus="kameez neckline, embroidery, sleeves, side slits and length, plus shalwar gathering, volume, cuffs, and matching fabric",
     ),
@@ -136,8 +150,8 @@ GARMENTS: dict[str, GarmentSpec] = {
         structure="layered-two-piece",
         description="the complete coat, blazer, or suit outfit with trousers shown in Image 2",
         prompts=(
-            "a complete outfit with a coat, blazer, or suit jacket worn with formal trousers or dress pants",
-            "a coordinated layered outfit showing outerwear over a shirt with matching or contrasting trousers",
+            "a complete suit, coat, or blazer outfit with trousers",
+            "a layered outfit showing an outer jacket over a shirt and pants",
         ),
         detail_focus="coat or blazer lapels, buttons, pockets, layering, the inner shirt if visible, and the trouser waistband, cut, and length",
     ),
@@ -150,8 +164,8 @@ GARMENTS: dict[str, GarmentSpec] = {
         structure="two-piece",
         description="the complete shirt-and-bottom outfit shown in Image 2",
         prompts=(
-            "a complete casual outfit with a shirt or t-shirt and separate pants, jeans, trousers, or shorts",
-            "a modeled two-piece outfit where both the upper top and the lower garment are clearly visible together",
+            "a complete outfit with a shirt and separate pants or shorts",
+            "a coordinated two-piece outfit with an upper top and lower garment",
         ),
         detail_focus="shirt or top neckline, sleeves, hem and tuck state, plus the exact referenced bottom type, waistband, cut, and length",
     ),
@@ -164,8 +178,8 @@ GARMENTS: dict[str, GarmentSpec] = {
         structure="one-piece",
         description="the complete dress or gown shown in Image 2",
         prompts=(
-            "a complete one-piece dress or gown covering the torso and lower body",
-            "a catalog or modeled dress whose neckline, bodice, waist, skirt, and hem are visible",
+            "a complete one-piece dress or gown",
+            "a formal dress covering the torso and lower body",
         ),
         detail_focus="neckline, bodice, waist construction, sleeves, closure, skirt silhouette, and exact hem length",
     ),
@@ -186,14 +200,14 @@ LEGACY_TARGET_ALIASES = {
     "jacket": "dress-coat-pant",
     "coat": "dress-coat-pant",
     "blazer": "dress-coat-pant",
-    # Old lower-garment labels → shirt-and-lower (rarely sent alone now)
-    "trousers": "shirt-and-lower",
-    "jeans": "shirt-and-lower",
-    "casual-pants": "shirt-and-lower",
-    "joggers": "shirt-and-lower",
-    "shorts": "shirt-and-lower",
-    "skirt": "shirt-and-lower",
-    "shalwar": "kameez-shalwar",
+    # Old lower-garment labels → pants-or-shorts (restored)
+    "trousers": "pants-or-shorts",
+    "jeans": "pants-or-shorts",
+    "casual-pants": "pants-or-shorts",
+    "joggers": "pants-or-shorts",
+    "shorts": "pants-or-shorts",
+    "skirt": "pants-or-shorts",
+    "shalwar": "pants-or-shorts",
     # Old full-outfit labels
     "shalwar-kameez": "kameez-shalwar",
     "shirt-and-bottom-outfit": "shirt-and-lower",

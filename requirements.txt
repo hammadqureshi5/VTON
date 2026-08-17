@@ -1,7 +1,8 @@
 flask>=3.0
 requests>=2.31
-torch
-transformers>=4.40
+
+# Garment masking (garment_mask.py): YOLO pose + segmentation.
+# The weights download automatically on first use.
+opencv-python-headless
 numpy
-Pillow
-sentencepiece
+ultralytics

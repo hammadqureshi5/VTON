@@ -1,0 +1,39 @@
+The first image is the person. The second image is the garment reference.
+
+The person is wearing a shirt with pants. Replace only the pants with the pants
+from the reference image.
+
+Match the reference exactly:
+- colour, pattern, fabric texture and surface sheen
+- waistband height and style, fly, closure, and belt loops, subject to the waist rule below
+- pocket shape and placement, front and back
+- leg cut (straight, slim, tapered, bootcut or wide) and how it breaks over the shoe
+- full length down to the ankle
+
+Change nothing above the waist. The shirt, its hem, colour, fit and folds stay
+exactly as in the first image, along with the footwear and the background.
+
+Wrap the new pants around both legs separately, following the pose, with
+realistic folds at the hips, the crotch, behind the knees and at the ankle
+break, and shadows matching the existing light direction.
+
+Waist and belt. Read the waistband off the reference before drawing it, and
+build whichever of these two constructions it actually shows. A pull-on waist is
+one smooth continuous band of the same cloth, softly gathered all the way round
+and closed by a drawstring whose two ends hang at the centre front. A denim or
+tailored waist is a flat firm band with a fly, a button or hook closure, and
+belt loops spaced evenly around it. Draw one or the other and never parts of
+both, and match the number and spacing of any loops. If the top covers the
+waistband in the reference so that you cannot see how it is built, let the top
+cover it the same way here and leave the waist plain, rather than inventing a
+drawstring, a buckle or loops to fill the gap.
+
+Pockets. Draw only the pockets the reference shows, the same number in the same
+places, at the same size and angle. Where the reference thigh is plain cloth,
+the finished thigh is plain cloth too, from hip to knee, with nothing applied to
+it. Only when the reference itself carries large flap pockets on the outside of
+the thighs are cargo pockets drawn, and then they match its flap, stitching,
+height and shape on both legs.
+
+Keep the person's face, hair, skin tone, body shape, hands, pose, footwear,
+background, lighting and camera angle exactly as they are.
