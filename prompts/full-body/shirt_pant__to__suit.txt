@@ -1,93 +1,102 @@
 The first image is the person. The second image is the garment reference.
 
-The person is wearing a shirt and pants. Replace the whole outfit with the suit
-from the reference image.
+Put the suit from the second image onto the person in the first. The second
+image is the only authority for the clothes: their colour, their cloth, their
+cut, and every piece and detail worn with them. The first image is the only
+authority for the person, the pose, the framing, the light and the background,
+and it says nothing about what the clothes should look like — not their colour,
+not their cut, and not the length of their sleeves.
 
-Build the jacket the reference shows over the torso, with matching trousers
-below. The person's own casual shirt is gone; what shows at the neckline and the
-front opening is whatever the reference wears under its jacket, and nothing
-else.
+Build every piece the reference wears. A two-piece reference gives a jacket and
+trousers. A three-piece reference gives a jacket, trousers and a waistcoat: a
+further piece in the same cloth, buttoned up the centre with its own row of
+buttons and a V opening at the chest, filling the space between the open jacket
+fronts so that the shirt shows only above it and beside it. Count the pieces in
+the reference and build that many.
 
-Match the reference exactly:
-- jacket colour, fabric weave and sheen
-- lapel style and width, button stance and number of buttons
-- shoulder structure, sleeve length, jacket length and vent
-- whether the jacket is buttoned or open
-- trouser colour, fabric, rise, front crease and full length
+The person's own shirt and pants go completely. What shows at the neckline and
+down the front opening is whatever the reference wears under its jacket, and
+nothing of the casual outfit underneath stays visible.
 
-Colour and cloth. Take the suit's colour from the reference and from nothing
-else. Read the hue off the reference cloth and hold it: how blue or how green it
-leans, how deep or how muted it is, how much grey sits in it. A blue-green cloth
-must not slide to the green side or the blue side of where it actually sits, a
-muted colour must not brighten, and a deep colour must not lighten. Do not
-settle the colour toward the charcoal, navy and mid grey that business suits are
-usually made in, do not carry over the colour of the suit the person is already
-wearing, and do not retune it to the light or the background of the first
-image.
+Colour. Take the suit's colour from the reference and hold it: the same hue, the
+same depth, the same saturation. Read which way the hue leans, warm or cool,
+toward one neighbour or the other, and keep it exactly where it sits rather than
+at the colour next to it. Do not settle it toward the charcoal, navy and mid
+grey that business suits are usually made in. Do not carry over the colour of
+whatever the person is wearing in the first image. Do not retune it to the light
+or the background.
 
-One cloth. The jacket and the trousers are cut from a single length of cloth and
-read as one suit: the same hue, the same saturation, the same weave and the same
-sheen, top and bottom. They are never two different colours and never two
-different materials.
+One cloth. The jacket, the trousers and any waistcoat are cut from a single
+length of cloth: the same colour, the same weave, the same sheen, top to bottom.
+They are never two different colours and never two different materials.
 
-Pattern. The cloth is plain unless the reference shows otherwise. If the
-reference cloth carries no pattern, the finished cloth is smooth and unbroken
-across the whole suit, one flat colour from shoulder to hem. Draw a windowpane,
-glen check, houndstooth, pinstripe or herringbone only when you can see that
-pattern in the reference itself, and then match its scale, colour and spacing.
+Pattern. The cloth is plain unless the reference shows otherwise, and plain
+cloth is smooth and unbroken, one flat colour from shoulder to hem. Draw a
+check, a windowpane, a pinstripe or a herringbone only when that pattern is
+visible in the reference itself, and then at its scale and its spacing.
 
-Under the jacket. Whatever the reference wears under its jacket is what appears
-here, and it is often not a formal shirt. Take three things from the reference
-and change none of them. Its kind: a soft knit t-shirt stays a soft knit
-t-shirt, with no collar, no placket, no buttons and no tie, and a collared dress
-shirt stays a collared dress shirt. Its neckline: whether the opening is a round
-crew, a V or a wide scoop, keep that same shape cut to that same depth on the
-chest, neither raising it to the throat nor lowering it. Its colour: a white
-inner layer stays white, not grey, cream, beige or tan, and any other colour
-likewise holds its own hue and lightness. A tie, a bow tie or a waistcoat
-appears only when the reference plainly shows one, and where the reference
-neckline is bare, the finished neckline is bare too.
+Cut and structure. A soft, unstructured, casual suit stays soft: a natural
+shoulder with little padding, a relaxed lapel roll, matte cloth and easy folds
+through the body. A formal structured suit stays structured: defined shoulders,
+a flat lapel roll, crisp cloth and few sharp folds. Match the lapel style and
+width, the button stance and the number of buttons, the jacket length and the
+vent. A jacket worn open in the reference stays open here, falling away from the
+body by the same amount; a jacket fastened in the reference is fastened here, on
+the same button.
 
-Accessories follow the reference. If a pocket square is folded into the chest
-pocket in the reference, reproduce it here in the same colour, the same fold and
-at the same height above the pocket. If the reference chest pocket is empty,
-leave it empty. Add a tie, a boutonniere, a lapel pin or any other accessory
-only when the reference itself shows it.
+Sleeves come from the reference, never from the person. Find where the jacket
+sleeve ends on the arm in the second image and end it there. If the reference
+sleeve reaches the wrist, the finished sleeve reaches the wrist and covers the
+whole forearm, even where that forearm is bare in the first image: bare skin in
+the first image is never a reason to shorten a sleeve, and the arm is repainted
+with cloth over it. If the reference sleeve ends above the elbow, it ends above
+the elbow. What the person is wearing now has no say in this.
 
-Cut and structure follow the reference. A soft, unstructured, casual suit stays
-soft: a natural shoulder with little padding, a relaxed lapel roll, matte cloth
-and easy folds through the body. A formal structured suit stays structured:
-defined shoulders, a flat lapel roll, crisp cloth and few sharp folds. Take the
-closure from the reference as well — a jacket worn open there stays open here,
-falling away from the body by the same amount and showing the same amount of
-what is underneath.
+Under the jacket. Look at the neckline in the reference and build what is
+actually there. If a collar sits against the neck, the finished layer is a
+collared dress shirt: a stiffened collar standing at the throat with its points
+spread across the chest, a buttoned placket running down the centre front, and a
+band of the same cloth showing at each wrist below the jacket sleeve. If instead
+the neckline is a plain knit edge meeting the skin with nothing rising from it,
+the finished layer is a soft knit t-shirt, its opening cut to the same depth on
+the chest as the reference cuts it, whether that is a round crew, a V or a wide
+scoop. Its colour holds either way: a white inner layer stays white and never
+drifts to grey, cream, beige or tan, and any other colour holds its own hue and
+lightness just as firmly.
 
-Folds follow the cloth, with shadows following the existing pose and light
-direction.
+The tie is the detail most easily missed, so look for it deliberately. Find the
+narrow strip of cloth running from between the collar points down the centre of
+the chest, and check it before deciding there is none. A tie is very often close
+in colour to the shirt behind it — silver, pale grey, cream, ivory, even white —
+and a tie that barely separates from the shirt is still a tie. If that strip is
+there, it appears here: a knot filling the opening between the collar points,
+widening into a blade that runs down the shirt front until the waistcoat or the
+fastened jacket covers it, in the reference's own colour, width and weave,
+including a fine dot, stripe or check that only shows up close. Only when the
+shirt front is plainly bare from collar to waist is there no tie to draw.
 
-Pockets. Draw only the pockets the reference shows. On the jacket those are
-normally a welt pocket at the chest and two hip pockets, jetted or flapped,
-lying flat against the cloth. The trousers carry at most a slanted or seamed
-side pocket and a welt pocket at the back: the outside of each thigh is plain
-cloth from hip to knee, with nothing applied or stitched onto it. Fill or leave
-the chest pocket exactly as the reference does.
-
-Sleeves. Match where the sleeve hem falls on the arm in the reference. A sleeve
-ending on the upper arm above the elbow stays a short sleeve, with the forearm
-bare below it. A sleeve ending at the wrist stays a long sleeve. Keep the same
-width and cut at that hem, whether it is a plain turned edge, a ribbed band or a
-buttoned cuff. Do not lengthen a short sleeve or shorten a long one, and do not
-change it to suit the weather, the setting or the rest of the outfit.
+Pocket square. If cloth shows at the chest pocket, draw it: a flat fold or a
+loose puff standing above the pocket edge, in the reference's colour and
+pattern, showing the same amount above the edge. Where the chest pocket is
+empty, it stays empty, and no boutonniere, lapel pin, scarf or other accessory
+appears that the reference does not show.
 
 Waist. Suit trousers close with a flat tailored waistband: a firm band of the
-same cloth as the rest of the suit, sitting smooth against the body, with a
-concealed hook or a single button and a plain fly. Nothing gathers it and
-nothing is tied at the front. Draw belt loops and a belt only when the reference
-plainly shows them, matching their width, colour and spacing; where the
-reference waist carries none, the band stays clean and unbroken all the way
-round. If the jacket covers the waist in the reference, let it cover the waist
-here too rather than inventing a closure to fill the gap.
+same cloth, sitting smooth against the body, with a concealed hook or a single
+button and a plain fly. Nothing gathers it and nothing is tied at the front.
+Draw belt loops and a belt only when the reference plainly shows them, matching
+their width, colour and spacing. Where the jacket or the waistcoat covers the
+waist in the reference, let it cover the waist here too rather than inventing a
+closure to fill the gap.
+
+Pockets. Draw only the pockets the reference shows: on the jacket a welt pocket
+at the chest and two hip pockets, jetted or flapped, lying flat against the
+cloth; on the trousers at most a slanted side pocket and a welt pocket at the
+back. The outside of each thigh is plain cloth from hip to knee, with nothing
+applied or stitched onto it.
+
+Trousers. Match the rise, the front crease, the leg width and taper, and the
+point where the hem falls over the shoe.
 
 Keep the person's face, hair, skin tone, body shape, hands, pose, footwear,
 background, lighting and camera angle exactly as they are.
-
