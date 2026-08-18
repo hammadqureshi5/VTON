@@ -41,6 +41,7 @@ SHORT_HEM_MARGIN = 0.25  # below the hips, for waist-length garments
 LONG_HEM_MARGIN = 0.35   # below the knees, for tunics and long coats
 WAIST_MARGIN = 0.10      # above the hips, to catch waistbands
 HAND_RADIUS = 0.22       # search area for skin around each wrist
+WRIST_BACKSTOP = 0.04    # how far back past the wrist that search may reach
 EDGE_GROW = 0.05         # dilation, so no rim of the old garment survives
 # Lab distance that still counts as skin. Kept tight because earth-toned fabric
 # sits close to skin tone, and leaking the old garment's colour is worse than
@@ -254,6 +255,13 @@ def _protect_hands(
     against — with arms at the sides that is a patch of the very garment we are
     erasing. So inside the disc we keep only pixels that match the skin tone
     sampled from the face.
+
+    The disc is then cut back to the hand side of the wrist, using the elbow to
+    say which way that is. A bare forearm is skin too, and protecting it hands
+    the model real photographic skin exactly where a long sleeve from the
+    reference has to be painted — which is why a person with rolled-up sleeves
+    kept coming back in a short sleeve, and why the arm whose wrist the pose
+    model missed was the one that came out right.
     """
     if kps[NOSE][2] < 0.3:
         return
@@ -271,12 +279,29 @@ def _protect_hands(
     skin = np.median(face.reshape(-1, 3), axis=0)
 
     radius = max(int(HAND_RADIUS * torso), 8)
-    for i in (L_WRIST, R_WRIST):
-        if kps[i][2] < 0.3:
+    backstop = WRIST_BACKSTOP * torso
+    distance = np.linalg.norm(lab - skin, axis=2)
+    for wrist, elbow in ((L_WRIST, L_ELBOW), (R_WRIST, R_ELBOW)):
+        if kps[wrist][2] < 0.3:
             continue
+        wx, wy = float(kps[wrist][0]), float(kps[wrist][1])
         disc = np.zeros_like(mask)
-        cv2.circle(disc, (int(kps[i][0]), int(kps[i][1])), radius, 1, -1)
-        distance = np.linalg.norm(lab - skin, axis=2)
+        cv2.circle(disc, (int(wx), int(wy)), radius, 1, -1)
+
+        if kps[elbow][2] >= 0.3:
+            # The hand lies beyond the wrist, the forearm behind it. Drop the
+            # half of the disc that reaches back up the arm, keeping a little
+            # slack so the wrist joint itself stays protected.
+            dx, dy = wx - float(kps[elbow][0]), wy - float(kps[elbow][1])
+            span = (dx * dx + dy * dy) ** 0.5
+            if span > 1.0:
+                dx, dy = dx / span, dy / span
+                y0, y1 = max(int(wy) - radius, 0), min(int(wy) + radius + 1, h)
+                x0, x1 = max(int(wx) - radius, 0), min(int(wx) + radius + 1, w)
+                ys, xs = np.mgrid[y0:y1, x0:x1]
+                window = disc[y0:y1, x0:x1]
+                window[((xs - wx) * dx + (ys - wy) * dy) < -backstop] = 0
+
         mask[(disc == 1) & (distance < SKIN_TOLERANCE)] = 0
 
 

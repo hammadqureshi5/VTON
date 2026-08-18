@@ -17,9 +17,18 @@ waistband in the reference so that you cannot see how it is built, let the top
 cover it the same way here and leave the waist plain, rather than inventing a
 drawstring, a buckle or loops to fill the gap.
 
-Pockets. Draw only the pockets the reference shows, the same number in the same
-places, at the same size and angle. Where the reference thigh is plain cloth,
-the finished thigh is plain cloth too, from hip to knee, with nothing applied to
-it. Only when the reference itself carries large flap pockets on the outside of
-the thighs are cargo pockets drawn, and then they match its flap, stitching,
-height and shape on both legs.
+Pockets. Read the reference before drawing any pocket, and draw only the ones you
+can actually see in it: the same number, in the same places, at the same size and
+angle. A slanted or seamed pocket at the hip, and a welt or patch pocket at the
+seat, appear only where the reference shows them. Where you cannot clearly make
+out a pocket, there is none. The pocket layout comes from the reference alone —
+not from the garment the person is wearing now, and not from what this kind of
+garment usually carries.
+
+The outside of each leg is smooth uninterrupted cloth from the hip down past the
+knee to the hem, broken only by its own seams and folds. Nothing is applied,
+patched or flapped onto the thigh unless the reference plainly shows a pocket
+sitting there with its own visible outline and stitching, in which case it is
+matched at the same height on both legs. A soft pull-on or drawstring garment in
+particular runs plain down the outside of the leg. Where the reference thigh is
+plain cloth, the finished thigh is plain cloth.

@@ -9,12 +9,15 @@ realistic folds and shadows that follow the pose.
 Remove every part of the original outfit. Nothing of the previous garment may
 remain visible at the collar, cuffs, hem or waistline.
 
-Sleeves. Match where the sleeve hem falls on the arm in the reference. A sleeve
-ending on the upper arm above the elbow stays a short sleeve, with the forearm
-bare below it. A sleeve ending at the wrist stays a long sleeve. Keep the same
-width and cut at that hem, whether it is a plain turned edge, a ribbed band or a
-buttoned cuff. Do not lengthen a short sleeve or shorten a long one, and do not
-change it to suit the weather, the setting or the rest of the outfit.
+
+The person's own clothing says nothing about sleeve length. Short sleeves in the
+first image, and bare skin anywhere on the arm, are never a reason to shorten the
+sleeve: where the reference sleeve reaches the wrist, the forearm is repainted
+with the reference cloth over it, on the left arm and the right arm equally, and
+one arm is never left longer than the other. Keep the same width and cut at the
+hem, whether it is a plain turned edge, a ribbed band or a buttoned cuff. Do not
+change the sleeve length to suit the weather, the setting, the person's build or
+the rest of the outfit.
 
 Keep the person's face, hair, skin tone, body shape, hands, pose, footwear,
 background, lighting and camera angle exactly as they are.
